@@ -2,16 +2,17 @@ import type { RequestPermissionResponse, SessionUpdate } from "@agentclientproto
 import { describe, expect, it } from "@jest/globals";
 import type { DetachedTaskHooks } from "@core/task/ExternalTaskInteraction";
 import { createValorideAgentBackend } from "./ValorideAgentBackend";
+import type { SpecialistProfile } from "../specialists/SpecialistCatalog";
 
 const defer = <T>() => { let resolve!: (value: T) => void; const promise = new Promise<T>(accept => { resolve = accept; }); return { promise, resolve }; };
 const tick = () => new Promise<void>(resolve => setImmediate(resolve));
 
-function setup() {
+function setup(resolveSpecialist?: (id: string) => Promise<SpecialistProfile>) {
   let hooks!: DetachedTaskHooks;
   const task = { abandoned: false, abortTask: jest.fn(async () => undefined) };
-  const controller = { createDetachedAcpTask: jest.fn(async (_prompt: string, value: DetachedTaskHooks) => { hooks = value; return task; }) };
-  const active = jest.fn(async () => true), idle = jest.fn(() => true), approve = jest.fn(async () => true);
-  const backend = createValorideAgentBackend({ controller, cwd: "/workspace", isWorkspaceActive: active, isWorkspaceIdle: idle, approveSession: approve });
+  const controller = { createDetachedAcpTask: jest.fn(async (_prompt: string, value: DetachedTaskHooks, _profile?: SpecialistProfile) => { hooks = value; return task; }) };
+  const active = jest.fn(async () => true), idle = jest.fn(() => true), approve = jest.fn(async (_profile?: SpecialistProfile) => true);
+  const backend = createValorideAgentBackend({ controller, cwd: "/workspace", isWorkspaceActive: active, isWorkspaceIdle: idle, approveSession: approve, resolveSpecialist });
   const updates: SessionUpdate[] = [];
   const permission = jest.fn(async (): Promise<RequestPermissionResponse> => ({ outcome: { outcome: "selected", optionId: "allow-once" } }));
   const callbacks = { onUpdate: (value: SessionUpdate) => updates.push(value), onPermission: permission };
@@ -20,6 +21,41 @@ function setup() {
 }
 
 describe("ValorIDE real-task ACP backend", () => {
+  const profile: SpecialistProfile = {
+    binding: { id: "valkyr-creative-director", digest: `sha256:${"d".repeat(64)}` },
+    systemPrompt: "A selected installed instruction, not user prompt data.", description: "Direction",
+    referenceKeys: [], readReference: async () => "",
+  };
+
+  it("confirms an installed specialist before the first prompt and keeps one task across turns", async () => {
+    const resolve = jest.fn(async () => profile);
+    const f = setup(resolve);
+    const session = await f.backend.newSession("/workspace", f.signal.signal, profile.binding.id);
+    expect(session.specialist).toEqual(profile.binding);
+    expect(f.approve).toHaveBeenCalledWith(profile);
+    expect(f.controller.createDetachedAcpTask).not.toHaveBeenCalled();
+    await expect(f.backend.prompt(session.sessionId, "a".repeat(12_001), f.signal.signal, f.callbacks)).rejects.toThrow("concise brief");
+    const first = f.backend.prompt(session.sessionId, "Direct the checkout", f.signal.signal, f.callbacks); await tick();
+    expect(f.controller.createDetachedAcpTask).toHaveBeenCalledWith("Direct the checkout", expect.any(Object), profile);
+    const answer = f.hooks().ask({ ts: 4, type: "ask", ask: "followup", text: "What audience?" });
+    await expect(first).resolves.toEqual({ stopReason: "end_turn" });
+    const second = f.backend.prompt(session.sessionId, "Workspace users", f.signal.signal, f.callbacks);
+    await expect(answer).resolves.toEqual({ response: "messageResponse", text: "Workspace users" });
+    expect(f.controller.createDetachedAcpTask).toHaveBeenCalledTimes(1);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    await f.backend.cancel(session.sessionId); await second; await f.backend.close();
+  });
+
+  it("does not fall back to a generic task for missing skills or refused consent", async () => {
+    const f = setup(async () => profile);
+    await expect(f.backend.newSession("/workspace", f.signal.signal, "unavailable-skill")).rejects.toThrow("requested specialist");
+    expect(f.approve).not.toHaveBeenCalled();
+    f.approve.mockResolvedValueOnce(false);
+    await expect(f.backend.newSession("/workspace", f.signal.signal, profile.binding.id)).rejects.toThrow("declined");
+    expect(f.controller.createDetachedAcpTask).not.toHaveBeenCalled();
+    await f.backend.close();
+  });
+
   it("requires a local session approval and pinned workspace before creating any real task", async () => {
     const f = setup();
     await expect(f.backend.newSession("/elsewhere", f.signal.signal)).rejects.toThrow("workspace");

@@ -433,6 +433,27 @@ describe("canonical application generation handoff", () => {
       "Review its build/validation evidence in ValkyrAI before retrying. Blueprint validation failed: unknown reference Customer Request: req-1. Receipt: receipt-1.",
     );
   });
+  it.each([
+    "Generated ThorAPI backend Maven package failed: /opt/tools/mvn package exit=1 output= [ERROR] /tmp/spring-server/DiscountApiDelegate.java:[748,52] cannot find symbol [ERROR] symbol: class QbeQuery",
+    "Generated ThorAPI backend Maven package failed: [ERROR] cannot find symbol [ERROR] symbol: variable MERGE",
+    "Code generation failed: The generator's bundled ThorAPI runtime is older than its Spring templates",
+  ])("summarizes a runtime mismatch without dumping Maven output or losing the no-charge receipt", async errorMessage => {
+    Object.assign(receipt, { status: "failed", billable: false, debitedCredits: 0, errorMessage });
+    const error = await generateCanonicalArchive(options).catch(error => error);
+    expect(error.message).toContain("incompatible ThorAPI runtime");
+    expect(error.message).toContain("No credits were charged");
+    expect(error.message).toContain("Request: req-1. Receipt: receipt-1.");
+    expect(error.message).not.toMatch(/\[ERROR\]|\/tmp\/|\/opt\//);
+    expect(fetchArtifact).not.toHaveBeenCalled();
+  });
+  it("summarizes an unrelated Maven error without mislabeling it as a runtime mismatch", async () => {
+    receipt.status = "failed";
+    receipt.errorMessage = "Generated ThorAPI backend Maven package failed: [ERROR] cannot find symbol [ERROR] symbol: class Customer";
+    const error = await generateCanonicalArchive(options).catch(error => error);
+    expect(error.message).toContain("failed its Maven build");
+    expect(error.message).not.toContain("incompatible ThorAPI runtime");
+    expect(error.message).toContain("Request: req-1. Receipt: receipt-1.");
+  });
   it.each(["FETCH_ERROR", "TIMEOUT_ERROR", 502, 503, 504] as const)("reconciles an interrupted run (%s) using GETs without a duplicate POST", async status => {
     const handler = json.getMockImplementation()!;
     json.mockImplementation(async input => {

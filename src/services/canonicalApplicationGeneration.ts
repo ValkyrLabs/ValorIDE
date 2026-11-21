@@ -104,10 +104,17 @@ function validateReceipt(receipt: GenerationReceipt, request: AppGenerationReque
 }
 
 function generationFailureMessage(receipt: GenerationReceipt): string {
-  const serverTerminated = /ThorAPI code-generation worker exited with code 143\b/i.test(receipt.errorMessage || "");
-  const reason = serverTerminated
-    ? "The server stopped the application generator before it finished. Generate again after the server is ready."
-    : `Review its build/validation evidence in ValkyrAI before retrying. ${receipt.errorMessage || ""}`.trim();
+  const detail = receipt.errorMessage || "";
+  let reason = `Review its build/validation evidence in ValkyrAI before retrying. ${detail}`.trim();
+  if (/ThorAPI code-generation worker exited with code 143\b/i.test(detail)) {
+    reason = "The server stopped the application generator before it finished. Generate again after the server is ready.";
+  } else if (/bundled ThorAPI runtime is older than its Spring templates/i.test(detail) ||
+      (/Generated ThorAPI backend Maven package failed:/i.test(detail) && /cannot find symbol/i.test(detail) &&
+        /\bsymbol:\s*(?:class\s+(?:QbeQuery|PrincipalIdentityPolicy)|variable\s+MERGE)\b/i.test(detail))) {
+    reason = "The generator used an incompatible ThorAPI runtime to build the Java backend. The generator needs an update before retrying. See the ValkyrAI receipt for build details.";
+  } else if (/Generated ThorAPI backend Maven package failed:/i.test(detail)) {
+    reason = "The generated Java backend failed its Maven build. See the ValkyrAI receipt for compiler details before retrying.";
+  }
   const noDebit = !receipt.creditDebitReceiptRef?.trim()
     && (receipt.debitedCredits == null || (Number.isFinite(receipt.debitedCredits) && receipt.debitedCredits <= 0));
   const billing = receipt.billable === false && noDebit

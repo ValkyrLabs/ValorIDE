@@ -44,6 +44,8 @@ import type { ToolExecutionOutcome } from "./tools/BaseToolHandler";
 import { Logger } from "@services/logging/Logger";
 import { ValorIDEHookService } from "@core/hooks/ValorIDEHookService";
 import { mutatesWorkspaceDuringStreaming } from "./InitialCheckpointCoordinator";
+import { SPECIALIST_REFERENCE_SCHEME } from "@integrations/specialists/specialistContract";
+import type { SpecialistProfile } from "@integrations/specialists/SpecialistCatalog";
 
 type ToolResponse =
   | string
@@ -242,6 +244,35 @@ export class ToolExecutionEngine {
         text: `ValorIDE hook context:\n${context}`,
       });
     };
+
+    const reference = block.name === "read_file" && block.params.path?.startsWith(SPECIALIST_REFERENCE_SCHEME)
+      ? block.params.path : undefined;
+    if (reference) {
+      // A virtual, user-installed reference isn't a workspace file or a hook input.
+      if (block.partial) return { shouldContinue: false, didRejectTool, didAlreadyUseTool, handled: true };
+      const profile: SpecialistProfile | undefined = this.task.specialist;
+      const active = () => vscode.workspace.isTrusted && !this.task.abort && !this.task.abandoned;
+      if (!profile?.referenceKeys.includes(reference) || !active()) {
+        pushToolResult("Only linked references from the active installed specialist are available.");
+      } else {
+        try {
+          const answer = await this.task.ask("tool", JSON.stringify({
+            tool: "readFile", path: reference, operationIsLocatedInWorkspace: false,
+          } satisfies ValorIDESayTool), false);
+          if (answer.response !== "yesButtonClicked" || !active()) {
+            didRejectTool = true;
+            pushToolResult("The specialist reference was not approved or the session is no longer active.");
+          } else {
+            const contents = await profile.readReference(reference);
+            if (!active()) throw new Error("Inactive specialist session");
+            pushToolResult(contents);
+          }
+        } catch {
+          pushToolResult("The specialist reference could not be read in this session.");
+        }
+      }
+      return { shouldContinue: true, didRejectTool, didAlreadyUseTool, handled: true };
+    }
 
     let effectiveBlock = block;
     if (

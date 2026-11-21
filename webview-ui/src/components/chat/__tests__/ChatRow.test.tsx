@@ -520,7 +520,7 @@ describe("ChatRow Content - command and GrayMatter UX", () => {
     expect(screen.getByText("ready")).toBeTruthy();
   });
 
-  it("keeps captured command output collapsed by default", () => {
+  it("only shows the output label and content while the command is expanded", async () => {
     const message = {
       type: "say",
       say: "command",
@@ -528,12 +528,13 @@ describe("ChatRow Content - command and GrayMatter UX", () => {
       text: "npm test\nOutput:\nPASS src/core/task/index.test.ts",
     } as any;
 
-    render(
-      <ProviderAny>
+    const CommandRow = () => {
+      const [isExpanded, setIsExpanded] = React.useState(false);
+      return (
         <ChatRowContent
           message={message}
-          isExpanded={false}
-          onToggleExpand={() => {}}
+          isExpanded={isExpanded}
+          onToggleExpand={() => setIsExpanded((expanded) => !expanded)}
           lastModifiedMessage={{
             type: "say",
             say: "text",
@@ -543,13 +544,33 @@ describe("ChatRow Content - command and GrayMatter UX", () => {
           isLast={false}
           onHeightChange={() => {}}
         />
+      );
+    };
+    const user = userEvent.setup();
+    render(
+      <ProviderAny>
+        <CommandRow />
       </ProviderAny>,
     );
 
-    expect(screen.getByText("Output:")).toBeTruthy();
+    const command = screen.getByRole("button", { name: "Command: npm test" });
+    expect(command).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Output:")).not.toBeInTheDocument();
     expect(
-      screen.queryByText(/PASS src\/core\/task\/index.test.ts/),
-    ).toBeNull();
+      screen.queryByText("PASS src/core/task/index.test.ts"),
+    ).not.toBeInTheDocument();
+
+    await user.click(command);
+    expect(command).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Output:")).toBeVisible();
+    expect(screen.getByText("PASS src/core/task/index.test.ts")).toBeVisible();
+
+    await user.keyboard("{Enter}");
+    expect(command).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("Output:")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("PASS src/core/task/index.test.ts"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the full command output when expanded", () => {
@@ -716,27 +737,28 @@ describe("ChatRow Content - follow-up questions", () => {
 });
 
 describe("ChatRow Content - precision search & replace summary", () => {
-  it("shows the PSR file and edit details when expanded", () => {
-    const psrTool = {
-      tool: "precisionSearchAndReplace",
-      path: "src/components/Foo.tsx",
-      content: JSON.stringify({
-        edits: [
-          {
-            kind: "contextual",
-            find: "console.log(old)",
-            replace: "console.log(next)",
-          },
-          {
-            kind: "ts-ast",
-            intent: "renameProperty",
-            from: "oldProp",
-            to: "newProp",
-          },
-        ],
-        options: { dryRun: true },
-      }),
-    };
+  const psrTool = {
+    tool: "precisionSearchAndReplace",
+    path: "src/components/Foo.tsx",
+    content: JSON.stringify({
+      edits: [
+        {
+          kind: "contextual",
+          find: "console.log(old)",
+          replace: "console.log(next)",
+        },
+        {
+          kind: "ts-ast",
+          intent: "renameProperty",
+          from: "oldProp",
+          to: "newProp",
+        },
+      ],
+      options: { makeBackup: true },
+    }),
+  };
+
+  it("keeps one Edited card with a bare filename and expandable edit details", async () => {
     const message = {
       type: "say",
       say: "tool",
@@ -744,11 +766,72 @@ describe("ChatRow Content - precision search & replace summary", () => {
       text: JSON.stringify(psrTool),
     } as any;
 
+    const PrecisionEditRow = () => {
+      const [expanded, setExpanded] = React.useState(false);
+      return (
+        <ChatRowContent
+          message={message}
+          isExpanded={expanded}
+          onToggleExpand={() => setExpanded((value) => !value)}
+          lastModifiedMessage={message}
+          isLast={true}
+          onHeightChange={() => {}}
+        />
+      );
+    };
+    const user = userEvent.setup();
+    render(
+      <ProviderAny>
+        <PrecisionEditRow />
+      </ProviderAny>,
+    );
+
+    const card = screen.getByRole("button", {
+      name: /^Edited src\/components\/Foo\.tsx/,
+    });
+    expect(screen.getAllByRole("button")).toEqual([card]);
+    expect(screen.queryByText(/ValorIDE ran precision search/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText("src/components/Foo.tsx")).toHaveLength(1);
+    expect(within(card).queryByText(/^File:/)).not.toBeInTheDocument();
+    expect(
+      within(card).getByText("Edited").previousElementSibling?.querySelector("svg"),
+    ).toBeInTheDocument();
+    expect(card).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/"makeBackup": true/)).not.toBeInTheDocument();
+
+    await user.click(card);
+    expect(card).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getAllByRole("button")).toEqual([card]);
+    expect(
+      screen.getByText('contextual: "console.log(old)" -> "console.log(next)"'),
+    ).toBeVisible();
+    expect(
+      screen.getByText('ts-ast renameProperty: "oldProp" -> "newProp"'),
+    ).toBeVisible();
+    expect(screen.getByText(/"makeBackup": true/)).toBeVisible();
+
+    await user.keyboard("{Enter}");
+    expect(card).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/"makeBackup": true/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["Dry run", { options: { dryRun: true } }],
+    ["Edited", { result: { status: "Completed" } }],
+    ["Failed", { result: { success: false } }],
+  ])("shows the %s pill for the reported edit state", (label, content) => {
+    const message = {
+      type: "say",
+      say: "tool",
+      ts: Date.now(),
+      text: JSON.stringify({ ...psrTool, content: JSON.stringify(content) }),
+    } as const;
+
     render(
       <ProviderAny>
         <ChatRowContent
           message={message}
-          isExpanded={true}
+          isExpanded={false}
           onToggleExpand={() => {}}
           lastModifiedMessage={message}
           isLast={true}
@@ -757,13 +840,40 @@ describe("ChatRow Content - precision search & replace summary", () => {
       </ProviderAny>,
     );
 
-    expect(screen.getByText("File: src/components/Foo.tsx")).toBeTruthy();
+    expect(within(screen.getByRole("button")).getByText(label)).toBeVisible();
+  });
+
+  it("preserves the pending approval prompt and outside-workspace warning", () => {
+    const message = {
+      type: "ask",
+      ask: "tool",
+      ts: Date.now(),
+      text: JSON.stringify({
+        ...psrTool,
+        operationIsLocatedInWorkspace: false,
+      }),
+    } as const;
+
+    render(
+      <ProviderAny>
+        <ChatRowContent
+          message={message}
+          isExpanded={false}
+          onToggleExpand={() => {}}
+          lastModifiedMessage={message}
+          isLast={true}
+          onHeightChange={() => {}}
+        />
+      </ProviderAny>,
+    );
+
     expect(
-      screen.getByText('contextual: "console.log(old)" -> "console.log(next)"'),
-    ).toBeTruthy();
+      screen.getByText("ValorIDE wants to run precision search & replace on this file:"),
+    ).toBeVisible();
+    const card = screen.getByRole("button", { name: /Pending approval/ });
     expect(
-      screen.getByText('ts-ast renameProperty: "oldProp" -> "newProp"'),
-    ).toBeTruthy();
+      within(card).getByTitle("This file is outside of your workspace"),
+    ).toBeInTheDocument();
   });
 });
 

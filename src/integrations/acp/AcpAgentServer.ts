@@ -10,6 +10,7 @@ import { createAcpHostAccountGuard } from "./AcpHostAccountGuard";
 import { getCredentialRevision } from "../../shared/CredentialOrigin";
 import { StartupAuthService } from "../../services/auth/StartupAuthService";
 import { getValkyraiBasePath } from "../../utils/serverValkyraiHost";
+import { installedSpecialistCatalog } from "../specialists/SpecialistCatalog";
 
 export class AcpAgentServer implements vscode.Disposable {
   private bridge?: Awaited<ReturnType<typeof startAcpAgentBridge>>;
@@ -138,13 +139,15 @@ export class AcpAgentServer implements vscode.Disposable {
             cwd: root,
             isWorkspaceActive: assertActive,
             isWorkspaceIdle: this.isIdle,
-            approveSession: async () => {
+            resolveSpecialist: (id) => installedSpecialistCatalog().load(id),
+            approveSession: async (specialist) => {
               await assertActive();
               const choice = await vscode.window.showWarningMessage(
-                "Allow an external ACP conversation to use ValorIDE?",
+                specialist ? `Allow ACP to use ${specialist.binding.id}?` : "Allow an external ACP conversation to use ValorIDE?",
                 {
                   modal: true,
-                  detail: `This session can use the selected model/account in ${acpDisplay(root)}. Tool approvals are relayed to that ACP client; this does not grant blanket execution permission.`,
+                  detail: `This session can use the selected model/account in ${acpDisplay(root)}. Tool approvals are relayed to that ACP client; this does not grant blanket execution permission.` +
+                    (specialist ? `\n\nInstalled specialist: ${acpDisplay(specialist.description, 300)}` : ""),
                 },
                 "Allow session",
               );

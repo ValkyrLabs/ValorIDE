@@ -8,7 +8,9 @@ import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 import { transform } from "esbuild";
 
-const build = fileURLToPath(new URL("../webview-ui/build/", import.meta.url));
+const build = process.env.VALORIDE_WEBVIEW_BUILD_DIR
+  ? path.resolve(process.env.VALORIDE_WEBVIEW_BUILD_DIR)
+  : fileURLToPath(new URL("../webview-ui/build/", import.meta.url));
 const fixture = await fs.readFile(
   new URL(
     "../webview-ui/src/components/build-mode/buildModeFixtures.ts",
@@ -80,6 +82,7 @@ try {
           ".css": "text/css",
           ".html": "text/html",
           ".svg": "image/svg+xml",
+          ".png": "image/png",
         }[path.extname(local)] || "application/octet-stream",
       body,
     });
@@ -140,7 +143,16 @@ try {
                       valkyraiHost: "https://appearance-fixture.invalid/v1",
                     },
                     valorideMessages: [],
-                    taskHistory: [],
+                    taskHistory: [
+                      {
+                        id: "fixture-chat-history",
+                        ts: Date.now(),
+                        task: "Review the welcome screen.",
+                        tokensIn: 120,
+                        tokensOut: 40,
+                        totalCost: 0,
+                      },
+                    ],
                     platform: "darwin",
                     chatSettings: { mode: "act" },
                     browserSettings: { viewport: { width: 900, height: 600 } },
@@ -282,8 +294,34 @@ try {
           "Tab labels overflow their buttons",
         );
       }
-      if (action === "chat")
-        await page.waitForSelector(".valoride-wordmark svg");
+      if (action === "chat") {
+        const logoSelector = '.valoride-wordmark img[alt="Valkyr Labs"]';
+        await page.waitForFunction(
+          (selector) => {
+            const image = document.querySelector(selector);
+            return image?.complete && image.naturalWidth > 0;
+          },
+          { timeout: 8000 },
+          logoSelector,
+        );
+        const logo = await page.$eval(logoSelector, (image) => ({
+          local: new URL(image.currentSrc).origin === location.origin,
+          width: image.getBoundingClientRect().width,
+          filter: getComputedStyle(image).filter,
+        }));
+        assert(logo.local && logo.width > 0 && logo.width <= 180);
+        assert.equal(
+          logo.filter,
+          kind.includes("light") ? "brightness(0)" : "none",
+        );
+        assert.equal(
+          await page.$eval(
+            ".valoride-history-preview h2",
+            (heading) => heading.textContent,
+          ),
+          "Chat History",
+        );
+      }
       await page.screenshot({
         path: path.join(out, kind + "-" + action + ".png"),
       });

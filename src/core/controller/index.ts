@@ -130,6 +130,8 @@ import {
 } from "../storage/state";
 import { Task, cwd } from "../task";
 import type { DetachedTaskHooks } from "../task/ExternalTaskInteraction";
+import { installedSpecialistCatalog, type SpecialistProfile } from "@integrations/specialists/SpecialistCatalog";
+import { parseSpecialistBinding, validateSpecialistBrief } from "@integrations/specialists/specialistContract";
 import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings";
 import { ValorIDERulesToggles } from "@shared/valoride-rules";
 import {
@@ -1700,9 +1702,24 @@ export class Controller {
     historyItem?: HistoryItem,
     taskProgressCorrelation?: Omit<TaskProgressCorrelation, "localTaskId">,
     governedApiConfiguration?: ApiConfiguration,
+    specialist?: SpecialistProfile,
   ) {
-    await this.clearTask(); // ensures that an existing task doesn't exist before starting a new one, although this shouldn't be possible since user must clear task before starting a new one
-    this.taskProgressCorrelation = undefined;
+    const newSpecialist = !!specialist;
+    if (historyItem?.specialist && !specialist) {
+      if (!vscode.workspace.isTrusted) throw new Error("Trust this workspace before resuming a specialist task.");
+      const binding = parseSpecialistBinding(historyItem.specialist);
+      specialist = await installedSpecialistCatalog().load(binding.id, binding);
+    }
+    if (specialist && (governedApiConfiguration || historyItem?.governedCodingInference)) {
+      throw new Error("Installed specialist instructions are not part of the approved SWARM coding configuration.");
+    }
+    if (newSpecialist) {
+      if (this.task) throw new Error("Clear the current ValorIDE chat before starting a specialist session.");
+      validateSpecialistBrief(task ?? "");
+    } else {
+      await this.clearTask();
+    }
+    if (!newSpecialist) this.taskProgressCorrelation = undefined;
     const {
       apiConfiguration,
       customInstructions,
@@ -1742,6 +1759,9 @@ export class Controller {
     const taskAutoApprovalSettings = taskApiConfiguration.governedCodingInference
       ? governedCodingTaskApprovalSettings(autoApprovalSettings)
       : autoApprovalSettings;
+    if (specialist && !vscode.workspace.isTrusted) throw new Error("Trust this workspace before starting a specialist task.");
+    if (newSpecialist && this.task) throw new Error("Another ValorIDE chat was opened. The specialist session was not started.");
+    if (newSpecialist) this.taskProgressCorrelation = undefined;
     this.task = new Task(
       this.context,
       this.mcpHub,
@@ -1762,6 +1782,8 @@ export class Controller {
       undefined,
       undefined,
       (event) => this.taskTerminalEmitter.fire(event),
+      undefined,
+      specialist,
     );
     if (taskProgressCorrelation) {
       this.taskProgressCorrelation = {
@@ -1772,11 +1794,12 @@ export class Controller {
   }
 
   /** ACP uses the real task engine without selecting, clearing, or replacing the user's chat. */
-  async createDetachedAcpTask(prompt: string, hooks: DetachedTaskHooks): Promise<Task> {
+  async createDetachedAcpTask(prompt: string, hooks: DetachedTaskHooks, specialist?: SpecialistProfile): Promise<Task> {
     const state = await getAllExtensionState(this.context);
     const apiConfiguration = { ...await this.resolveTaskApiConfiguration(state.apiConfiguration, state.selectedLlmDetails) };
     // External callers inherit the local model, never a remote command's delegated authority.
     delete apiConfiguration.governedCodingInference;
+    delete apiConfiguration.governedCodingRevalidate;
     await hooks.assertActive();
     if (this.task) throw new Error("Clear the current ValorIDE task before starting an ACP session.");
     let detached: Task | undefined;
@@ -1791,7 +1814,7 @@ export class Controller {
       { ...DEFAULT_AUTO_APPROVAL_SETTINGS, actions: { ...DEFAULT_AUTO_APPROVAL_SETTINGS.actions } },
       state.browserSettings, { ...state.chatSettings }, state.customInstructions,
       prompt, undefined, undefined, undefined, undefined,
-      (event) => hooks.onTerminal(event), hooks,
+      (event) => hooks.onTerminal(event), hooks, specialist,
     );
     return detached;
   }
@@ -2578,6 +2601,7 @@ export class Controller {
           applicationId: message.applicationId,
           applicationName: message.applicationName,
           deploymentUrl: message.deploymentUrl,
+          preferWorkspaceBlueprint: true,
         });
         break;
       case "restoreApplicationSourceSelection": {

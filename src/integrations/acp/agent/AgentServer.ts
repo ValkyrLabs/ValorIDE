@@ -1,5 +1,13 @@
 import path from "node:path";
 import * as acp from "@agentclientprotocol/sdk";
+import {
+  confirmSpecialistSelection,
+  parseSpecialistId,
+  SPECIALIST_META,
+  validateSpecialistBrief,
+  type SpecialistBinding,
+  type SpecialistSession,
+} from "../../specialists/specialistContract";
 
 export interface ValorideAgentPromptCallbacks {
   onUpdate(update: acp.SessionUpdate): Promise<void>;
@@ -10,7 +18,8 @@ export interface ValorideAgentPromptCallbacks {
 
 /** Transport-neutral connection to an explicitly enabled, trusted ValorIDE host. */
 export interface ValorideAgentBackend {
-  newSession(cwd: string, signal: AbortSignal): Promise<{ sessionId: string }>;
+  readonly supportsSpecialists?: boolean;
+  newSession(cwd: string, signal: AbortSignal, specialistId?: string): Promise<SpecialistSession>;
   prompt(
     sessionId: string,
     text: string,
@@ -52,7 +61,7 @@ export function createValorideAgent(
   backend: ValorideAgentBackend,
   version: string,
 ) {
-  const sessions = new Set<string>();
+  const sessions = new Map<string, SpecialistBinding | undefined>();
   const active = new Map<string, AbortController>();
   let closed = false;
   let startingSessions = 0;
@@ -70,6 +79,7 @@ export function createValorideAgent(
       protocolVersion: acp.PROTOCOL_VERSION,
       agentInfo: { name: "valoride", title: "ValorIDE", version },
       agentCapabilities: {
+        ...(backend.supportsSpecialists ? { _meta: { [SPECIALIST_META]: true } } : {}),
         loadSession: false,
         promptCapabilities: {
           image: false,
@@ -110,9 +120,17 @@ export function createValorideAgent(
           undefined,
           "Reconnect before opening more than 32 sessions.",
         );
+      let specialistId: string | undefined;
+      if (ctx.params._meta && Object.hasOwn(ctx.params._meta, SPECIALIST_META)) {
+        if (!backend.supportsSpecialists) throw acp.RequestError.invalidParams(undefined, "This ACP host does not support installed specialists.");
+        try { specialistId = parseSpecialistId(ctx.params._meta[SPECIALIST_META]); }
+        catch (error) { throw acp.RequestError.invalidParams(undefined, (error as Error).message); }
+      }
       startingSessions++;
       try {
-        const result = await backend.newSession(ctx.params.cwd, ctx.signal);
+        const result = specialistId === undefined
+          ? await backend.newSession(ctx.params.cwd, ctx.signal)
+          : await backend.newSession(ctx.params.cwd, ctx.signal, specialistId);
         if (closed || ctx.signal.aborted)
           throw new acp.RequestError(-32800, "ACP connection closed.");
         if (
@@ -123,8 +141,15 @@ export function createValorideAgent(
           throw new Error(
             "ValorIDE returned an invalid or duplicate session identifier.",
           );
-        sessions.add(result.sessionId);
-        return result;
+        const specialist = confirmSpecialistSelection(specialistId, result.specialist);
+        sessions.set(result.sessionId, specialist);
+        return { sessionId: result.sessionId, ...(specialist ? { _meta: { [SPECIALIST_META]: specialist } } : {}) };
+      } catch (error) {
+        if (specialistId !== undefined && !(error instanceof acp.RequestError)) {
+          throw acp.RequestError.invalidParams(undefined,
+            "The ACP host did not open the requested specialist. Verify it is installed and approve the session in ValorIDE.");
+        }
+        throw error;
       } finally {
         startingSessions--;
       }
@@ -138,6 +163,10 @@ export function createValorideAgent(
           "This ACP session already has a prompt in progress.",
         );
       const text = agentPromptText(ctx.params.prompt);
+      if (sessions.get(sessionId)) {
+        try { validateSpecialistBrief(text); }
+        catch (error) { throw acp.RequestError.invalidParams(undefined, (error as Error).message); }
+      }
       const scope = new AbortController();
       const signal = AbortSignal.any([scope.signal, ctx.signal]);
       active.set(sessionId, scope);

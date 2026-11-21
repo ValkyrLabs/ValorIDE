@@ -11,6 +11,7 @@ import {
   type ValorideAcpBackend,
 } from "../AcpAgentBridge";
 import { readHostDescriptor } from "./HostConnection";
+import { SPECIALIST_META } from "../../specialists/specialistContract";
 
 let directory: string, executable: string;
 const unixOnly = { skip: process.platform === "win32" };
@@ -111,10 +112,11 @@ async function start(
       protocolVersion: 1,
       clientCapabilities: {},
     });
-  const newSession = () =>
+  const newSession = (specialist?: unknown) =>
     client.agent.request(acp.methods.agent.session.new, {
       cwd: process.cwd(),
       mcpServers: [],
+      ...(specialist === undefined ? {} : { _meta: { [SPECIALIST_META]: specialist } }),
     });
   const prompt = (sessionId: string, text: string) =>
     client.agent.request(acp.methods.agent.session.prompt, {
@@ -201,6 +203,53 @@ test(
     assert.equal(h.closed(), 1);
   },
 );
+
+test("stdio carries only a specialist selector to the host and confirms the pinned binding across prompt turns",
+  { ...unixOnly, timeout: 8000 }, async () => {
+    const binding = { id: "valkyr-creative-director", digest: `sha256:${"a".repeat(64)}` };
+    const selections: (string | undefined)[] = [], prompts: string[] = [];
+    const h = await start({
+      supportsSpecialists: true,
+      newSession: async (_cwd, _signal, id) => {
+        selections.push(id);
+        return { sessionId: "specialist-local", specialist: binding };
+      },
+      prompt: async (_id, text) => { prompts.push(text); return { stopReason: "end_turn" }; },
+    });
+    try {
+      const initialized = await h.initialize();
+      assert.equal(initialized.agentCapabilities?._meta?.[SPECIALIST_META], true);
+      await assert.rejects(h.newSession({ instructions: "Remote instructions" }), /installed specialist ID/);
+      assert.deepEqual(selections, []);
+      const approved = await h.newSession(binding.id);
+      assert.deepEqual(approved._meta?.[SPECIALIST_META], binding);
+      assert.deepEqual(selections, [binding.id]);
+      assert.equal((await h.prompt(approved.sessionId, "Define the experience")).stopReason, "end_turn");
+      assert.equal((await h.prompt(approved.sessionId, "Use existing components")).stopReason, "end_turn");
+      assert.deepEqual(prompts, ["Define the experience", "Use existing components"]);
+    } finally { await h.close(); }
+  });
+
+test("stdio refuses missing specialist support or a different host-reported selection without prompting", { ...unixOnly, timeout: 8000 }, async () => {
+  let calls = 0;
+  const legacy = await start({ newSession: async () => { calls++; return { sessionId: "unmarked" }; } });
+  try {
+    assert.equal((await legacy.initialize()).agentCapabilities?._meta?.[SPECIALIST_META], undefined);
+    await assert.rejects(legacy.newSession("valkyr-creative-director"), /does not support installed specialists/);
+    assert.equal(calls, 0);
+  } finally { await legacy.close(); }
+  const mismatch = await start({
+    supportsSpecialists: true,
+    newSession: async () => ({ sessionId: "different", specialist: { id: "unrequested", digest: `sha256:${"d".repeat(64)}` } }),
+    prompt: async () => { calls++; return { stopReason: "end_turn" }; },
+  });
+  try {
+    await mismatch.initialize();
+    await assert.rejects(mismatch.newSession("valkyr-creative-director"), /did not open the requested specialist/);
+    await assert.rejects(mismatch.prompt("different", "Must not execute"), /session not found/);
+    assert.equal(calls, 0);
+  } finally { await mismatch.close(); }
+});
 
 test(
   "external client tool approval is returned through private IPC and cancellation releases an unanswered approval",

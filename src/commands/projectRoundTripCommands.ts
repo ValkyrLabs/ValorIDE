@@ -124,13 +124,15 @@ export function registerProjectRoundTripCommands(
       if (!project) { OpenAPIEditorPanel.open(context); return; }
       const identity = await readGitProjectIdentity(project.fsPath);
       const binding = await readProjectBlueprintState(project.fsPath);
-      if (!identity || binding && (binding.applicationId !== identity.applicationId ||
-          binding.backend && normalizeBlueprintBackend(binding.backend) !== normalizeBlueprintBackend(getValkyraiBasePath())))
+      const applicationId = identity?.applicationId ?? binding?.applicationId;
+      if (!applicationId || (binding && (
+        (identity && binding.applicationId.toLowerCase() !== identity.applicationId.toLowerCase()) ||
+        (binding.backend && normalizeBlueprintBackend(binding.backend) !== normalizeBlueprintBackend(getValkyraiBasePath())))))
         throw new Error("Select a downloaded app on its original ValkyrAI backend to open its Blueprint.");
-      const selectedWorkspace = vscode.workspace.getWorkspaceFolder(project)?.uri;
-      if (!selectedWorkspace) throw new Error("Open the selected project in this workspace before editing its Blueprint.");
-      OpenAPIEditorPanel.open(context,{ applicationId:identity.applicationId, applicationName:identity.applicationName, selectedWorkspace, selectedProject:project,
-        localSpec:binding && vscode.Uri.joinPath(project,binding.specificationPath) });
+      const workspace = vscode.workspace.getWorkspaceFolder(project);
+      if (!workspace) throw new Error("Open the selected project in this workspace before editing its Blueprint.");
+      OpenAPIEditorPanel.open(context,{ applicationId, applicationName:identity?.applicationName ?? workspace.name,
+        selectedWorkspace:workspace.uri, selectedProject:project });
     } catch (error) { await vscode.window.showErrorMessage(message(error)); }
   });
   return [provider, importCommand, syncCommand, editCommand, { dispose: () => reviews.clear() }];

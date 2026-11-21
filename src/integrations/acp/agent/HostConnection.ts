@@ -8,6 +8,7 @@ import type {
   ValorideAgentBackend,
   ValorideAgentPromptCallbacks,
 } from "./AgentServer";
+import { confirmSpecialistSelection, type SpecialistSession } from "../../specialists/specialistContract";
 
 const MAX_PACKET = 4 * 1024 * 1024;
 type Pending = {
@@ -94,6 +95,7 @@ export async function readHostDescriptor(
 
 /** Private local bridge. Every invocation owns a fresh socket and session set. */
 export class HostConnection implements ValorideAgentBackend {
+  private specialistSelection = false;
   private readonly socket: net.Socket;
   private buffer = Buffer.alloc(0);
   private readonly pending = new Map<string, Pending>();
@@ -105,6 +107,10 @@ export class HostConnection implements ValorideAgentBackend {
 
   get signal(): AbortSignal {
     return this.lifetime.signal;
+  }
+
+  get supportsSpecialists(): boolean {
+    return this.specialistSelection;
   }
 
   private constructor(socket: net.Socket) {
@@ -144,12 +150,13 @@ export class HostConnection implements ValorideAgentBackend {
           resolve();
         });
       });
-      await connection.request(
+      const hello = await connection.request(
         "hello",
         { token: descriptor.token },
         undefined,
         10_000,
-      );
+      ) as { supportsSpecialists?: unknown } | undefined;
+      connection.specialistSelection = hello?.supportsSpecialists === true;
       return connection;
     } catch (error) {
       connection.close();
@@ -160,13 +167,15 @@ export class HostConnection implements ValorideAgentBackend {
   async newSession(
     cwd: string,
     signal: AbortSignal,
-  ): Promise<{ sessionId: string }> {
+    specialistId?: string,
+  ): Promise<SpecialistSession> {
+    if (specialistId !== undefined && !this.supportsSpecialists) throw new Error("This ACP host does not support installed specialists.");
     const result = (await this.request(
       "newSession",
-      { cwd },
+      { cwd, specialistId },
       signal,
       30_000,
-    )) as { sessionId?: unknown };
+    )) as { sessionId?: unknown; specialist?: unknown };
     if (
       typeof result?.sessionId !== "string" ||
       !result.sessionId ||
@@ -174,8 +183,9 @@ export class HostConnection implements ValorideAgentBackend {
       this.sessions.has(result.sessionId)
     )
       throw new Error("The local ValorIDE host returned an invalid session.");
+    const specialist = confirmSpecialistSelection(specialistId, result.specialist);
     this.sessions.add(result.sessionId);
-    return { sessionId: result.sessionId };
+    return { sessionId: result.sessionId, ...(specialist ? { specialist } : {}) };
   }
 
   async prompt(

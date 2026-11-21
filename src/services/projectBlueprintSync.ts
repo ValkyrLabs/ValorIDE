@@ -1,4 +1,5 @@
 import fs from "fs/promises";
+import { constants } from "fs";
 import path from "path";
 import { createHash, randomBytes } from "crypto";
 import * as yaml from "js-yaml";
@@ -67,6 +68,26 @@ export function parseProjectSpecification(bytes: Buffer): Record<string, unknown
   return value;
 }
 
+/** A bound workspace path is not permission to follow links or read devices. */
+export async function readBlueprintProjectFile(root: string, relative: string, limit: number): Promise<Buffer> {
+  safeProjectRelativePath(relative);
+  await assertNoProjectLinks(root, relative);
+  const handle = await fs.open(path.join(root, relative), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > limit) throw new Error(`The bound Blueprint file is not a regular file within the size limit: ${relative}`);
+    const bytes = Buffer.alloc(stat.size + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset, offset);
+      if (!bytesRead) break;
+      offset += bytesRead;
+    }
+    if (offset !== stat.size) throw new Error(`The bound Blueprint file changed while reading it: ${relative}`);
+    return bytes.subarray(0, offset);
+  } finally { await handle.close(); }
+}
+
 async function writeState(root: string, state: ProjectBlueprintState, createOnly = false): Promise<void> {
   await assertNoProjectLinks(root, BLUEPRINT_MARKER);
   const target = path.join(root, BLUEPRINT_MARKER);
@@ -79,9 +100,8 @@ async function writeState(root: string, state: ProjectBlueprintState, createOnly
 }
 
 export async function readProjectBlueprintState(root: string): Promise<ProjectBlueprintState | undefined> {
-  await assertNoProjectLinks(root, BLUEPRINT_MARKER);
   try {
-    const value: ProjectBlueprintState = JSON.parse(await fs.readFile(path.join(root, BLUEPRINT_MARKER), "utf8"));
+    const value: ProjectBlueprintState = JSON.parse((await readBlueprintProjectFile(root, BLUEPRINT_MARKER, 64 * 1024)).toString("utf8"));
     if (value.schemaVersion !== 1 || !PROJECT_UUID.test(value.applicationId) || !HASH.test(value.baselineHash) || (value.etag && (!HASH.test(value.etag) || !value.backend || !PROJECT_UUID.test(value.specId || ""))) || (value.pending && (!HASH.test(value.pending.expectedEtag) || !HASH.test(value.pending.specificationHash) || !value.etag)))
       throw new Error("The local Blueprint binding is invalid. Import the project package into a new folder.");
     safeProjectRelativePath(value.specificationPath);

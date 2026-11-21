@@ -56,11 +56,19 @@ describe("native project round-trip commands", () => {
     (readProjectBlueprintState as jest.Mock).mockResolvedValue({ applicationId:canonical.applicationId, backend:"https://api.example/v1", specificationPath:"api/openapi.yaml" });
     await commands.get("valoride.projects.editBlueprint")!();
     expect(OpenAPIEditorPanel.open).toHaveBeenCalledWith({},expect.objectContaining({applicationId:canonical.applicationId, selectedWorkspace:vscode.workspace.workspaceFolders![0].uri,
-      localSpec:expect.objectContaining({fsPath:project().fsPath+"/api/openapi.yaml"})}));
+      selectedProject:expect.objectContaining({fsPath:project().fsPath})}));
     (readProjectBlueprintState as jest.Mock).mockResolvedValue({applicationId:canonical.applicationId,backend:"https://different.example/v1",specificationPath:"api.yaml"});
     await commands.get("valoride.projects.editBlueprint")!();
     expect(OpenAPIEditorPanel.open).toHaveBeenCalledTimes(1);
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining("original ValkyrAI backend"));
+  });
+
+  it("opens a bound source checkout even if it has no generation manifest or Git lineage", async () => {
+    (readGitProjectIdentity as jest.Mock).mockResolvedValue(undefined);
+    (readProjectBlueprintState as jest.Mock).mockResolvedValue({ applicationId:canonical.applicationId, backend:"https://api.example/v1", specificationPath:"source.openapi.json" });
+    await commands.get("valoride.projects.editBlueprint")!();
+    expect(OpenAPIEditorPanel.open).toHaveBeenCalledWith({},expect.objectContaining({applicationId:canonical.applicationId,
+      selectedProject:expect.objectContaining({fsPath:project().fsPath})}));
   });
 
   it("registers the import and sync commands and returns the installed project without waiting on the success notification", async () => {

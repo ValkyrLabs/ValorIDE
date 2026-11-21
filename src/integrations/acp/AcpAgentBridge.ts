@@ -10,9 +10,11 @@ import type {
   SessionUpdate,
   PromptResponse,
 } from "@agentclientprotocol/sdk";
+import { parseSpecialistId, confirmSpecialistSelection, type SpecialistSession } from "../specialists/specialistContract";
 
 export interface ValorideAcpBackend {
-  newSession(cwd: string, signal: AbortSignal): Promise<{ sessionId: string }>;
+  readonly supportsSpecialists?: boolean;
+  newSession(cwd: string, signal: AbortSignal, specialistId?: string): Promise<SpecialistSession>;
   prompt(
     sessionId: string,
     text: string,
@@ -185,7 +187,7 @@ export async function startAcpAgentBridge(options: {
           owner = socket;
           clearTimeout(handshake);
           backend = options.createBackend();
-          send({ id, result: {} });
+          send({ id, result: backend.supportsSpecialists ? { supportsSpecialists: true } : {} });
           return;
         }
         if (!authenticated || !backend) {
@@ -224,10 +226,15 @@ export async function startAcpAgentBridge(options: {
               throw new Error(
                 "ACP workspace must match the workspace explicitly enabled in ValorIDE.",
               );
-            const result = await backend.newSession(cwd, lifetime.signal);
+            const specialistId = params.specialistId === undefined ? undefined : parseSpecialistId(params.specialistId);
+            if (specialistId !== undefined && !backend.supportsSpecialists) throw new Error("This ACP host does not support installed specialists.");
+            const result = specialistId === undefined
+              ? await backend.newSession(cwd, lifetime.signal)
+              : await backend.newSession(cwd, lifetime.signal, specialistId);
             if (lifetime.signal.aborted) return;
+            const specialist = confirmSpecialistSelection(specialistId, result.specialist);
             sessions.add(result.sessionId);
-            send({ id, result });
+            send({ id, result: { sessionId: result.sessionId, ...(specialist ? { specialist } : {}) } });
           } else {
             if (
               !sessions.has(params.sessionId) ||

@@ -109,6 +109,7 @@ import {
   resolveContextEfficiencyProfile,
   type ContextEfficiencyProfile,
 } from "@core/context/context-management/ContextEfficiency";
+import type { SpecialistProfile } from "@integrations/specialists/SpecialistCatalog";
 import { loadMcpDocumentation } from "@core/prompts/loadMcpDocumentation";
 import {
   ensureRulesDirectoryExists,
@@ -380,6 +381,7 @@ export class Task {
     thorapi_project?: string,
     terminalListener?: TaskTerminalListener,
     externalInteractions?: ExternalTaskInteraction,
+    readonly specialist?: SpecialistProfile,
   ) {
     this.context = context;
     this.mcpHub = mcpHub;
@@ -615,6 +617,7 @@ export class Task {
         shadowGitConfigWorkTree:
           await this.checkpointTracker?.getShadowGitConfigWorkTree(),
         conversationHistoryDeletedRange: this.conversationHistoryDeletedRange,
+        specialist: this.specialist?.binding,
         governedCodingInference: this.governedCodingInference,
         governedLocalAuthority: this.governedLocalAuthority?.snapshot(this.consecutiveAutoApprovedRequestsCount),
       });
@@ -2883,7 +2886,7 @@ export class Task {
   ): ContextEfficiencyProfile {
     return resolveContextEfficiencyProfile(this.api.getModel(), {
       name: selectedPrompt?.name || this.api.getModel().id,
-      tags: selectedPrompt?.tags ?? [],
+      tags: this.specialist ? [...(selectedPrompt?.tags ?? []), "context:compact"] : (selectedPrompt?.tags ?? []),
     });
   }
 
@@ -2930,6 +2933,7 @@ export class Task {
           task: taskIntent,
         },
       );
+      if (this.specialist) systemPrompt += this.specialist.systemPrompt;
 
       const settingsCustomInstructions = this.customInstructions?.trim();
       const preferredLanguage = getLanguageKey(

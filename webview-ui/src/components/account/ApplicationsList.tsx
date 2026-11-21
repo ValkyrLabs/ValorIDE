@@ -593,7 +593,7 @@ const ApplicationsList: React.FC<ApplicationsListProps> = ({
     }
   };
 
-  const handleGenerate = (applicationId: string) => {
+  const handleGenerate = (applicationId: string, skipPublication: boolean) => {
     if (!applicationId || activeRequests.current.has(applicationId)) return;
     const requestId = crypto.randomUUID();
     activeRequests.current.set(applicationId, requestId);
@@ -624,7 +624,7 @@ const ApplicationsList: React.FC<ApplicationsListProps> = ({
         applicationName,
         applicationVersion,
         requestId,
-        ...(skipMcpPublication[applicationId] ? { mcpPublicationMode: "suppress" } : {}),
+        ...(skipPublication ? { mcpPublicationMode: "suppress" } : {}),
       });
     } catch (error) {
       activeRequests.current.delete(applicationId);
@@ -808,6 +808,7 @@ const ApplicationsList: React.FC<ApplicationsListProps> = ({
     section: "owned" | "shared",
   ) => {
     const appId = String(app.id || "");
+    const skipPublication = skipMcpPublication[appId] ?? true;
     const isOwned = section === "owned";
     const createdDate = formatApplicationDate(app.createdDate);
 
@@ -904,7 +905,7 @@ const ApplicationsList: React.FC<ApplicationsListProps> = ({
                   appearance="primary"
                   aria-label="Generate"
                   role="button"
-                  onClick={() => handleGenerate(appId)}
+                  onClick={() => handleGenerate(appId, skipPublication)}
                   disabled={loadingStates[appId]?.generating}
                 >
                   {loadingStates[appId]?.generating
@@ -915,7 +916,7 @@ const ApplicationsList: React.FC<ApplicationsListProps> = ({
                   <input
                     type="checkbox"
                     aria-label={`Skip MCP publication for ${app.name || appId}`}
-                    checked={Boolean(skipMcpPublication[appId])}
+                    checked={skipPublication}
                     disabled={loadingStates[appId]?.generating}
                     onChange={(event) => setSkipMcpPublication((previous) => ({ ...previous, [appId]: event.target.checked }))}
                   />

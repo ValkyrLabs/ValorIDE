@@ -58,6 +58,7 @@ import {
 } from "./commands/graymatter/graymatterCommands";
 import { SelectedLlmDetails } from "@shared/llm";
 import { registerAcp } from "./integrations/acp/registerAcp";
+import { registerSpecialists } from "./integrations/specialists/registerSpecialists";
 
 /*
 Built using https://github.com/microsoft/vscode-webview-ui-toolkit
@@ -80,8 +81,10 @@ let toolRelayService: any | null = null;
 export function activate(context: vscode.ExtensionContext) {
   outputChannel = vscode.window.createOutputChannel("ValorIDE");
   context.subscriptions.push(outputChannel);
-  registerAcp(context, () => WebviewProvider.getVisibleInstance()?.controller || WebviewProvider.getSidebarInstance()?.controller,
+  const getChatController = () => WebviewProvider.getVisibleInstance()?.controller || WebviewProvider.getSidebarInstance()?.controller;
+  registerAcp(context, getChatController,
     () => WebviewProvider.getAllInstances().every(instance => !instance.controller.task));
+  registerSpecialists(context, getChatController);
 
   ErrorService.initialize();
   Logger.initialize(outputChannel);

@@ -4,6 +4,8 @@ import type { PromptResponse, RequestPermissionRequest, RequestPermissionRespons
 import type { ValorIDEMessage } from "@shared/ExtensionMessage";
 import type { DetachedTaskHooks, ExternalTaskAnswer } from "@core/task/ExternalTaskInteraction";
 import type { ValorideAcpBackend } from "./AcpAgentBridge";
+import type { SpecialistProfile } from "../specialists/SpecialistCatalog";
+import { confirmSpecialistSelection, validateSpecialistBrief } from "../specialists/specialistContract";
 
 /** Narrow task port keeps the protocol adapter independent from providers and the visible UI. */
 export interface DetachedAcpTask {
@@ -12,11 +14,12 @@ export interface DetachedAcpTask {
 }
 
 export interface ValorideAgentBackendOptions {
-  controller: { createDetachedAcpTask(prompt: string, hooks: DetachedTaskHooks): Promise<DetachedAcpTask> };
+  controller: { createDetachedAcpTask(prompt: string, hooks: DetachedTaskHooks, specialist?: SpecialistProfile): Promise<DetachedAcpTask> };
   cwd: string;
   isWorkspaceActive(): void | boolean | Promise<void | boolean>;
   isWorkspaceIdle(): boolean;
-  approveSession(): Promise<boolean>;
+  resolveSpecialist?(id: string): Promise<SpecialistProfile>;
+  approveSession(specialist?: SpecialistProfile): Promise<boolean>;
 }
 
 type Callbacks = Parameters<ValorideAcpBackend["prompt"]>[3];
@@ -24,6 +27,7 @@ type ActiveTurn = { callbacks: Callbacks; resolve(result: PromptResponse): void;
 type PendingInput = { resolve(answer: ExternalTaskAnswer): void; reject(error: Error): void };
 type Session = {
   id: string;
+  specialist?: SpecialistProfile;
   task?: DetachedAcpTask;
   initializing?: Promise<void>;
   turn?: ActiveTurn;
@@ -221,7 +225,8 @@ export function createValorideAgentBackend(options: ValorideAgentBackendOptions)
   });
 
   return {
-    async newSession(cwd, signal) {
+    supportsSpecialists: !!options.resolveSpecialist,
+    async newSession(cwd, signal, specialistId) {
       if (creating || session?.turn) throw new Error("An ACP session operation is already running.");
       if (session) throw new Error("This connection already owns an ACP session. Reconnect to start a new session.");
       creating = true;
@@ -229,12 +234,17 @@ export function createValorideAgentBackend(options: ValorideAgentBackendOptions)
         await assertActive();
         if (signal.aborted) throw new Error("ACP session creation was cancelled.");
         if (path.resolve(cwd) !== path.resolve(options.cwd)) throw new Error("ACP sessions must use the workspace enabled in ValorIDE.");
-        if (!await options.approveSession()) throw new Error("The ValorIDE user declined this ACP session.");
+        const specialist = specialistId === undefined ? undefined : await options.resolveSpecialist?.(specialistId);
+        const binding = confirmSpecialistSelection(specialistId, specialist?.binding);
+        await assertActive();
+        if (signal.aborted) throw new Error("ACP session creation was cancelled.");
+        const approved = specialist ? await options.approveSession(specialist) : await options.approveSession();
+        if (!approved) throw new Error("The ValorIDE user declined this ACP session.");
         await assertActive();
         if (signal.aborted) throw new Error("ACP session creation was cancelled.");
         await shutdown;
-        session = { id: randomUUID(), stopped: false, initialTextSeen: false, text: new Map(), tools: new Map(), retainedChars: 0, toolChars: new Map(), pendingPermissions: new Set() };
-        return { sessionId: session.id };
+        session = { id: randomUUID(), specialist, stopped: false, initialTextSeen: false, text: new Map(), tools: new Map(), retainedChars: 0, toolChars: new Map(), pendingPermissions: new Set() };
+        return { sessionId: session.id, ...(binding ? { specialist: binding } : {}) };
       } finally { creating = false; }
     },
     async prompt(id, text, signal, callbacks) {
@@ -242,6 +252,7 @@ export function createValorideAgentBackend(options: ValorideAgentBackendOptions)
       if (creating || current.turn) throw new Error("An ACP prompt is already running.");
       if (current.stopped) throw new Error("This ACP task was stopped. Reconnect to start a new session.");
       if (!text.trim() || Buffer.byteLength(text) > 1024 * 1024) throw new Error("ACP prompts must contain text smaller than 1 MiB.");
+      if (current.specialist) validateSpecialistBrief(text);
       // Reserve synchronously before trust checks so direct callers cannot race two prompts.
       let resolve!: (value: PromptResponse) => void, reject!: (error: Error) => void;
       const result = new Promise<PromptResponse>((accept, decline) => { resolve = accept; reject = decline; });
@@ -256,7 +267,10 @@ export function createValorideAgentBackend(options: ValorideAgentBackendOptions)
             const input = current.input; current.input = undefined;
             input.resolve({ response: "messageResponse", text });
           } else if (!current.task) {
-            const task = await options.controller.createDetachedAcpTask(text, hooksFor(current));
+            const hooks = hooksFor(current);
+            const task = current.specialist
+              ? await options.controller.createDetachedAcpTask(text, hooks, current.specialist)
+              : await options.controller.createDetachedAcpTask(text, hooks);
             if (current.stopped || closed) { task.abandoned = true; await task.abortTask(); }
             else current.task = task;
           } else throw new Error("The ACP task is not waiting for another prompt.");

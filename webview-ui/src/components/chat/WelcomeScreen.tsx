@@ -4,7 +4,7 @@ import TelemetryBanner from "@thorapi/components/common/TelemetryBanner";
 import Announcement from "@thorapi/components/chat/Announcement";
 import HistoryPreview from "@thorapi/components/history/HistoryPreview";
 import AutoApproveMenu from "@thorapi/components/chat/AutoApproveMenu";
-import ValorMark from "../../assets/ValorIDELogoWhite";
+import valkyrLabsLogo from "../../../../assets/VALKYR_LABS_INC_LOGO.png";
 
 interface WelcomeScreenProps {
   version: string;
@@ -39,11 +39,29 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
         {showAnnouncement && (
           <Announcement version={version} hideAnnouncement={hideAnnouncement} />
         )}
-        <section className="valoride-chat-welcome" aria-labelledby="chat-welcome-title">
-          <a className="valoride-wordmark" href="https://valkyrlabs.com/valoride"><ValorMark aria-hidden="true" />ValorIDE</a>
+        <section
+          className="valoride-chat-welcome"
+          aria-labelledby="chat-welcome-title"
+        >
+          <a
+            className="valoride-wordmark"
+            href="https://valkyrlabs.com/valoride"
+          >
+            <img
+              src={valkyrLabsLogo}
+              alt="Valkyr Labs"
+              width={600}
+              height={166}
+            />
+          </a>
           <h2 id="chat-welcome-title">What are we building?</h2>
-          <p>Describe a change, ask about your code, or bring a file into the conversation.</p>
-          <VSCodeLink href="https://valkyrlabs.com/thorapi">Explore ThorAPI</VSCodeLink>
+          <p>
+            Describe a change, ask about your code, or bring a file into the
+            conversation.
+          </p>
+          <VSCodeLink href="https://valkyrlabs.com/thorapi">
+            Explore ThorAPI
+          </VSCodeLink>
         </section>
         {taskHistory.length > 0 && (
           <HistoryPreview showHistoryView={showHistoryView} />

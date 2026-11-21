@@ -74,8 +74,8 @@ Account, workspace, trust, host process, ACP connection/session, target SWARM so
 
 ## Current incompatibilities / implementation prerequisites
 
-- `AcpAgentBridge` authenticates a private OS-user connection and returns `{}` to `hello`; it has no independently authenticated host registration or admission consumer.
-- `session/new` returns only a random session ID. `HostConnection.newSession` reconstructs `{ sessionId }`, discarding any extra backend fields. `AgentServer`'s backend interface carries no host evidence. Adding metadata on only one hop would not work.
+- `AcpAgentBridge` authenticates a private OS-user connection. Its `hello` may report support for the installed-specialist selector; it has no independently authenticated host registration or admission consumer.
+- `session/new` returns a random session ID and, for an approved local specialist, its ID and instruction digest. These fields are not host evidence. The bridge still does not forward a host registration, authenticated tenant binding, or admission acknowledgement. A governed session's approved context must also bind the installed skill's resolved revision.
 - `AcpAgentServer` observes realpath/device/inode and local credential revisions, but does not produce a versioned authenticated workspace/challenge record. Its guard does not pin provider/model selection without a credential mutation.
 - The local bridge can prompt after native session consent. A future governed mode must enforce consume **inside the host**, before `createDetachedAcpTask`, without allowing an omitted flag or metadata downgrade to fall back to local mode. A SWARM-only `verifyHostIdentity` callback is an additional gate, not host enforcement.
 - Current local ACP allows multi-turn continuation and arbitrary approved local tools. The governed lane needs command/action/scope enforcement in the host and a policy for follow-up turns; a native allow-once click is not canonical command authorization.

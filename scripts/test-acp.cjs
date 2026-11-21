@@ -13,7 +13,8 @@ const additional = new Set([
   "src/services/vsixPackageAudit.test.ts",
 ]);
 const selected = (file) =>
-  file.startsWith("src/integrations/acp/") || additional.has(file);
+  file.startsWith("src/integrations/acp/") ||
+  file.startsWith("src/integrations/specialists/") || additional.has(file);
 function run(args) {
   const result = spawnSync(process.execPath, args, {
     cwd: root,

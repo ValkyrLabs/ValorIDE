@@ -2,7 +2,7 @@ import { useExtensionState } from "@thorapi/context/ExtensionStateContext";
 import { vscode } from "@thorapi/utils/vscode";
 import { memo } from "react";
 import { formatLargeNumber } from "@thorapi/utils/format";
-import { FaComments, FaDollarSign, FaHistory } from "react-icons/fa";
+import { FaDollarSign, FaHistory } from "react-icons/fa";
 import CoolButton from "../CoolButton";
 import { Card } from "react-bootstrap";
 
@@ -57,11 +57,12 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
   };
 
   return (
-    <div style={{ padding: "1em", flexShrink: 0 }}>
-      {/* Using global aurora .history-preview-item styles */}
-
-
-      <div style={{ padding: "1em" }}>
+    <section
+      className="valoride-history-preview"
+      aria-labelledby="chat-history-title"
+    >
+      <h2 id="chat-history-title">Chat History</h2>
+      <div>
         {taskHistory
           .filter((item) => item.id && item.ts && item.task)
           .slice(0, 3)
@@ -117,7 +118,7 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
           </CoolButton>
         </div>
       </div>
-    </div>
+    </section>
   );
 };
 

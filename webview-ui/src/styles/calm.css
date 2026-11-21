@@ -293,11 +293,13 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
 .valoride-auth-form .nice-form-control { display: grid; gap: 4px; }
 .valoride-app .valoride-auth-form .form-control { border: 1px solid var(--valoride-line) !important; border-radius: var(--valoride-control-radius); }
 .valoride-chat-welcome { padding: clamp(20px, 5vw, 36px) 18px; max-width: 42em; }
-.valoride-chat-welcome .valoride-wordmark { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--valoride-muted); text-decoration: none; }
-.valoride-wordmark svg { width: 16px; height: 17px; }
-.valoride-wordmark svg path { fill: currentColor; }
+.valoride-chat-welcome .valoride-wordmark { display: inline-block; width: min(100%, 180px); }
+.valoride-chat-welcome .valoride-wordmark img { display: block; width: 100%; height: auto; }
+html[data-bs-theme="light"] .valoride-chat-welcome .valoride-wordmark img { filter: brightness(0); }
 .valoride-chat-welcome h2 { margin: 14px 0 4px; font-size: clamp(18px, 1.5em, 24px); }
 .valoride-chat-welcome p,.valoride-empty-state p { margin: 0 0 10px; max-width: 44ch; color: var(--valoride-muted); }
+.valoride-history-preview { padding: 0 18px 18px; flex-shrink: 0; }
+.valoride-history-preview h2 { margin: 0; font-size: 1.15em; }
 .valoride-empty-state { padding: 18px; }
 .valoride-empty-state h3 { font-size: 1em; margin: 0 0 4px; }
 .valoride-connections summary { cursor: pointer; padding: 3px 4px; font-size: 0.95em; }

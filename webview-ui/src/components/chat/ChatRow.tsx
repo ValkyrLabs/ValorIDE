@@ -1760,19 +1760,8 @@ export const ChatRowContent = ({
           />
         );
       case "precisionSearchAndReplace": {
-        let prettyContent = tool.content ?? "{}";
-        let parsedContent: any;
-
-        try {
-          parsedContent = tool.content
-            ? safeParseJSON<Record<string, any>>(tool.content)
-            : undefined;
-          if (parsedContent) {
-            prettyContent = JSON.stringify(parsedContent, null, 2);
-          }
-        } catch (error) {
-          // If parsing fails, fall back to raw content
-        }
+        const parsedContent = safeParseJSON<Record<string, any>>(tool.content);
+        const awaitingApproval = message.type === "ask";
 
         const formatSnippet = (value: unknown, maxLength = 64) => {
           if (typeof value !== "string") {
@@ -1857,14 +1846,16 @@ export const ChatRowContent = ({
           editSummary = Object.entries(counts)
             .map(([kind, count]) => `${kind}×${count}`)
             .join(", ");
-          editDetails = parsedContent.edits
-            .map((edit: Record<string, any>) => formatEditDetail(edit))
-            .filter((detail: string) => detail.length > 0);
+          if (isExpanded) {
+            editDetails = parsedContent.edits
+              .map((edit: Record<string, any>) => formatEditDetail(edit))
+              .filter((detail: string) => detail.length > 0);
+          }
         }
 
         const summaryParts: string[] = [];
         if (tool.path) {
-          summaryParts.push(`File: ${tool.path}`);
+          summaryParts.push(tool.path);
         }
         if (editSummary) {
           summaryParts.push(`Edits: ${editSummary}`);
@@ -1876,20 +1867,28 @@ export const ChatRowContent = ({
           summaryParts.push("Options provided");
         }
 
-        const summary = summaryParts.join(" • ");
         const summaryItems =
           summaryParts.length > 0
             ? summaryParts
             : ["Precision search & replace details"];
-        const statusLabel =
+        const defaultStatus = awaitingApproval
+          ? "Pending approval"
+          : parsedContent?.options?.dryRun === true
+            ? "Dry run"
+            : "Edited";
+        const resultStatus =
           (parsedContent?.result?.status as string | undefined) ??
           (parsedContent?.result?.outcome as string | undefined) ??
           (parsedContent?.result?.success === false
             ? "Failed"
             : parsedContent?.result?.success === true
               ? "Succeeded"
-              : undefined) ??
-          (message.type === "ask" ? "Pending approval" : "Completed");
+              : undefined);
+        const statusLabel =
+          typeof resultStatus === "string" &&
+          resultStatus.toLowerCase() !== "completed"
+            ? resultStatus
+            : defaultStatus;
         const statusLower = (statusLabel || "").toLowerCase();
         const statusColor = statusLower.includes("fail")
           ? "var(--vscode-errorForeground)"
@@ -1897,43 +1896,50 @@ export const ChatRowContent = ({
         const statusBg = statusLower.includes("fail")
           ? "color-mix(in srgb, var(--vscode-errorForeground) 10%, transparent)"
           : "color-mix(in srgb, var(--vscode-charts-green) 10%, transparent)";
-        const titleText =
-          message.type === "ask"
-            ? "ValorIDE wants to run precision search & replace on this file:"
-            : "ValorIDE ran precision search & replace on this file:";
-
         return (
           <>
-            <div style={headerStyle}>
-              {toolIcon(FaMagic)}
-              {tool.operationIsLocatedInWorkspace === false &&
-                toolIcon(
-                  FaSignOutAlt,
-                  "yellow",
-                  -90,
-                  "This file is outside of your workspace",
-                )}
-              <span style={{ fontWeight: "bold" }}>{titleText}</span>
-            </div>
-            {(summary || statusLabel) && (
-              <div
+            {awaitingApproval && (
+              <div style={headerStyle}>
+                <strong>
+                  ValorIDE wants to run precision search & replace on this file:
+                </strong>
+              </div>
+            )}
+            <div
+              className="valoride-chat-card"
+              style={{
+                fontSize: "12px",
+                color: "var(--vscode-descriptionForeground)",
+                borderRadius: "var(--valoride-chat-radius, 14px)",
+                background:
+                  "var(--vscode-editorWidget-background, var(--vscode-editor-background))",
+              }}
+            >
+              <button
+                type="button"
+                className="valoride-disclosure"
+                aria-expanded={isExpanded}
                 onClick={onToggleExpand}
-                role="button"
                 style={{
-                  marginBottom: "8px",
-                  fontSize: "12px",
-                  color: "var(--vscode-descriptionForeground)",
+                  width: "100%",
+                  color: "inherit",
+                  font: "inherit",
+                  textAlign: "left",
                   border: "none",
-                  borderRadius: "var(--valoride-chat-radius, 14px)",
                   padding: "8px 10px",
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
                   cursor: "pointer",
-                  background:
-                    "var(--vscode-editorWidget-background, var(--vscode-editor-background))",
+                  background: "transparent",
                 }}
               >
+                <span
+                  aria-hidden="true"
+                  style={{ display: "inline-flex", flexShrink: 0 }}
+                >
+                  {toolIcon(FaMagic)}
+                </span>
                 {statusLabel && (
                   <span
                     style={{
@@ -1949,7 +1955,14 @@ export const ChatRowContent = ({
                     {statusLabel}
                   </span>
                 )}
-                <span style={{ flex: 1 }}>
+                {tool.operationIsLocatedInWorkspace === false &&
+                  toolIcon(
+                    FaSignOutAlt,
+                    "yellow",
+                    -90,
+                    "This file is outside of your workspace",
+                  )}
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   {summaryItems.map((part, index) => (
                     <React.Fragment key={`${part}-${index}`}>
                       {index > 0 && " • "}
@@ -1965,13 +1978,21 @@ export const ChatRowContent = ({
                   >
                     {isExpanded ? "Tap to collapse" : "Tap to open"}
                   </span>
-                  {isExpanded && editDetails.length > 0 && (
-                    <span
+                </span>
+                {isExpanded ? (
+                  <FaChevronDown size={12} aria-hidden="true" />
+                ) : (
+                  <FaChevronRight size={12} aria-hidden="true" />
+                )}
+              </button>
+              {isExpanded && (
+                <div style={{ overflowX: "auto" }}>
+                  {editDetails.length > 0 && (
+                    <div
                       style={{
-                        display: "block",
-                        marginTop: 6,
+                        padding: "0 10px 8px",
                         fontSize: "11px",
-                        color: "var(--vscode-descriptionForeground)",
+                        overflowWrap: "anywhere",
                       }}
                     >
                       {editDetails.map((detail, index) => (
@@ -1985,23 +2006,18 @@ export const ChatRowContent = ({
                           {detail}
                         </span>
                       ))}
-                    </span>
+                    </div>
                   )}
-                </span>
-                {isExpanded ? (
-                  <FaChevronDown size={12} />
-                ) : (
-                  <FaChevronRight size={12} />
-                )}
-              </div>
-            )}
-            <CodeAccordian
-              code={prettyContent}
-              path={tool.path ?? ""}
-              language="json"
-              isExpanded={isExpanded}
-              onToggleExpand={onToggleExpand}
-            />
+                  <CodeBlock
+                    source={`${"```"}json\n${(
+                      parsedContent
+                        ? JSON.stringify(parsedContent, null, 2)
+                        : (tool.content ?? "{}")
+                    ).trim()}\n${"```"}`}
+                  />
+                </div>
+              )}
+            </div>
           </>
         );
       }
@@ -2211,13 +2227,6 @@ export const ChatRowContent = ({
       ? "Waiting for command output..."
       : "Command completed with no output.";
     const outputBody = hasOutputContent ? normalizedOutput : emptyOutputLabel;
-    const shouldRenderOutputSection =
-      message.ask === "command" ||
-      message.say === "command" ||
-      hadCommandDelimiter ||
-      isOutputOnly ||
-      hasOutputContent;
-
     return (
       <>
         <div
@@ -2253,69 +2262,41 @@ export const ChatRowContent = ({
           </div>
           {isExpanded ? <FaChevronDown /> : <FaChevronRight />}
         </div>
-        <div
-          style={{
-            borderRadius: "var(--valoride-chat-radius, 14px)",
-            border: "none",
-            overflow: "hidden",
-            backgroundColor: CODE_BLOCK_BG_COLOR,
-          }}
-        >
-          {isExpanded && (
+        {isExpanded && (
+          <div
+            style={{
+              borderRadius: "var(--valoride-chat-radius, 14px)",
+              border: "none",
+              overflow: "hidden",
+              backgroundColor: CODE_BLOCK_BG_COLOR,
+            }}
+          >
             <CodeBlock
               source={`${"```"}shell\n${command}\n${"```"}`}
               forceWrap={true}
             />
-          )}
-          {shouldRenderOutputSection && (
-            <div style={{ width: "100%" }}>
-              <div
-                onClick={onToggleExpand}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "4px",
-                  width: "100%",
-                  justifyContent: "flex-start",
-                  cursor: "pointer",
-                  padding: `2px 8px ${isExpanded ? 0 : 8}px 8px`,
-                }}
-              >
-                {isExpanded ? <FaChevronDown /> : <FaChevronRight />}
-                <span
-                  style={{
-                    fontSize: "0.8em",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <span>Output:</span>
-                </span>
-              </div>
-              {isExpanded && (
-                <pre
-                  style={{
-                    margin: 0,
-                    padding: "10px",
-                    backgroundColor: CODE_BLOCK_BG_COLOR,
-                    color: "var(--vscode-editor-foreground, #fff)",
-                    fontFamily: "var(--vscode-editor-font-family)",
-                    fontSize:
-                      "var(--vscode-editor-font-size, var(--vscode-font-size, 12px))",
-                    lineHeight: 1.45,
-                    whiteSpace: "pre-wrap",
-                    wordBreak: "break-word",
-                    overflowX: "auto",
-                  }}
-                >
-                  {outputBody}
-                </pre>
-              )}
+            <div style={{ padding: "2px 10px 0", fontSize: "0.8em" }}>
+              Output:
             </div>
-          )}
-        </div>
+            <pre
+              style={{
+                margin: 0,
+                padding: "10px",
+                backgroundColor: CODE_BLOCK_BG_COLOR,
+                color: "var(--vscode-editor-foreground, #fff)",
+                fontFamily: "var(--vscode-editor-font-family)",
+                fontSize:
+                  "var(--vscode-editor-font-size, var(--vscode-font-size, 12px))",
+                lineHeight: 1.45,
+                whiteSpace: "pre-wrap",
+                wordBreak: "break-word",
+                overflowX: "auto",
+              }}
+            >
+              {outputBody}
+            </pre>
+          </div>
+        )}
         {requestsApproval && (
           <div
             style={{

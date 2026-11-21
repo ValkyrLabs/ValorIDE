@@ -477,15 +477,15 @@ describe("ApplicationsList", () => {
   };
 
   describe("MCP publication", () => {
-    it("leaves the new choice unchecked and keeps default generation requests unchanged", () => {
+    it("checks Skip MCP publication and requests suppression by default", () => {
       const { request } = prepareGeneration();
-      expect(request).not.toHaveProperty("mcpPublicationMode");
+      expect(request).toHaveProperty("mcpPublicationMode", "suppress");
       const choice = screen.getByRole("checkbox", { name: "Skip MCP publication for Sample App" });
-      expect(choice).not.toBeChecked();
+      expect(choice).toBeChecked();
       expect(choice).toBeDisabled();
     });
 
-    it("sends suppression only for the selected original App without changing another App", () => {
+    it("honors an unchecked choice for one App while keeping suppression for another", () => {
       const originalId = "4b2a4dc5-e9f6-45c4-aaaa-0bb187ee386c";
       const apps = [
         { id: originalId, name: "John Social Video Clipping", openAPISpec: { info: { version: "0.1.3-draft" } } },
@@ -494,14 +494,18 @@ describe("ApplicationsList", () => {
       const before = JSON.stringify(apps);
       mockUseGetApplicationsQuery.mockReturnValue({ data: apps, isLoading: false, isFetching: false, refetch: mockRefetch });
       render(<ApplicationsList />);
-      fireEvent.click(screen.getByRole("checkbox", { name: "Skip MCP publication for John Social Video Clipping" }));
+      const choice = screen.getByRole("checkbox", { name: "Skip MCP publication for John Social Video Clipping" });
+      expect(choice).toBeChecked();
+      fireEvent.click(choice);
+      expect(choice).not.toBeChecked();
+      expect(screen.getByRole("checkbox", { name: "Skip MCP publication for Other App" })).toBeChecked();
       fireEvent.click(within(screen.getByRole("toolbar", { name: "Actions for John Social Video Clipping" })).getByRole("button", { name: "Generate" }));
       fireEvent.click(within(screen.getByRole("toolbar", { name: "Actions for Other App" })).getByRole("button", { name: "Generate" }));
       const requests = mockPostMessage.mock.calls.map(([message]) => message).filter(message => message.type === "generateApplicationArtifact");
       expect(requests).toHaveLength(2);
-      expect(requests[0]).toMatchObject({ applicationId: originalId, applicationVersion: "0.1.3-draft", mcpPublicationMode: "suppress" });
-      expect(requests[1]).toMatchObject({ applicationId: "other-app" });
-      expect(requests[1]).not.toHaveProperty("mcpPublicationMode");
+      expect(requests[0]).toMatchObject({ applicationId: originalId, applicationVersion: "0.1.3-draft" });
+      expect(requests[0]).not.toHaveProperty("mcpPublicationMode");
+      expect(requests[1]).toMatchObject({ applicationId: "other-app", mcpPublicationMode: "suppress" });
       expect(JSON.stringify(apps)).toBe(before);
     });
 
@@ -509,10 +513,10 @@ describe("ApplicationsList", () => {
       mockUseGetApplicationsQuery.mockReturnValue({ data: [{ id: "app-1", name: "Sample App" }], isLoading: false, isFetching: false, refetch: mockRefetch });
       const view = render(<ApplicationsList />);
       fireEvent.click(screen.getByRole("checkbox", { name: "Skip MCP publication for Sample App" }));
-      expect(screen.getByRole("checkbox")).toBeChecked();
+      expect(screen.getByRole("checkbox")).not.toBeChecked();
       mockExtensionState = { ...mockExtensionState, authenticatedPrincipal: { id: "new-user", organizationId: "new-org" } };
       view.rerender(<ApplicationsList />);
-      expect(screen.getByRole("checkbox")).not.toBeChecked();
+      expect(screen.getByRole("checkbox")).toBeChecked();
       expect(mockPostMessage).not.toHaveBeenCalled();
     });
 
@@ -554,6 +558,7 @@ describe("ApplicationsList", () => {
       applicationId: "app-1",
       applicationName: "Sample App",
       requestId: expect.any(String),
+      mcpPublicationMode: "suppress",
     });
   });
 

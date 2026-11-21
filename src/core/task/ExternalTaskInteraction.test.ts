@@ -72,7 +72,8 @@ describe("real Task external ask hook", () => {
     expect(constructed[0][9]).toEqual(DEFAULT_AUTO_APPROVAL_SETTINGS);
     expect(constructed[0][9].actions).not.toBe(DEFAULT_AUTO_APPROVAL_SETTINGS.actions);
     expect(constructed[0][13]).toBe("ACP prompt");
-    expect(constructed[0].at(-1)).toBe(hooks);
+    expect(constructed[0].at(-2)).toBe(hooks);
+    expect(constructed[0].at(-1)).toBeUndefined();
     controller.task = { unrelated: true };
     await expect(controller.createDetachedAcpTask("Another", hooks)).rejects.toThrow("Clear the current");
     expect(controller.task).toEqual({ unrelated: true }); expect(constructed).toHaveLength(1);
