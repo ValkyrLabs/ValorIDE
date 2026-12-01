@@ -82,16 +82,18 @@ it("uses the same decoded command for safety checks, user approval and physical 
   expect(f.context.consecutiveAutoApprovedRequestsCount).toBe(0);
 });
 
-it("returns quick command output without extra approvals and clears notification/display timers", async () => {
+it("dispatches the 21st approved command, returns its output and clears its timers", async () => {
   jest.useFakeTimers();
   const f = fixture();
+  f.context.consecutiveAutoApprovedRequestsCount = 20;
   expect((await f.execute("echo hello")).outcome).toBe("succeeded");
+  expect(f.context.terminalManager.runCommand).toHaveBeenCalledTimes(1);
   expect(f.context.ask).not.toHaveBeenCalled();
   expect(f.context.say).toHaveBeenCalledWith(
     "command_output",
     "hello\nαβγ >\n",
   );
-  expect(f.context.consecutiveAutoApprovedRequestsCount).toBe(1);
+  expect(f.context.consecutiveAutoApprovedRequestsCount).toBe(21);
   expect(jest.getTimerCount()).toBe(0);
 });
 

@@ -7,7 +7,7 @@ import type { AutoApprovalSettings } from "@shared/AutoApprovalSettings";
 
 const binding = { commandId: "reviewed-command", actionDigest: `sha256:${"a".repeat(64)}`, scopeDigest: `sha256:${"b".repeat(64)}` };
 function settings(): AutoApprovalSettings {
-  return { version: 1, enabled: true, maxRequests: 20, enableNotifications: true,
+  return { version: 1, enabled: true, enableNotifications: true,
     actions: { readFiles: true, editFiles: true, executeSafeCommands: true,
       readFilesExternally: true, editFilesExternally: true, executeAllCommands: true,
       useBrowser: true, useMcp: true, useProcedures: true } };
@@ -36,18 +36,19 @@ afterEach(() => fs.rmSync(directory, { recursive: true, force: true }));
 
 describe("bounded local user authority", () => {
   it("retains only explicit local settings and never mutates the original", () => {
-    const original = settings(); const normalized = restrictGovernedLocalSettings(original);
-    expect(normalized).toMatchObject({ enabled: true, version: 1, maxRequests: 20, enableNotifications: true,
+    const original = { ...settings(), maxRequests: 20 };
+    const normalized = restrictGovernedLocalSettings(original);
+    expect(normalized).not.toHaveProperty("maxRequests");
+    expect(normalized).toMatchObject({ enabled: true, version: 1, enableNotifications: true,
       actions: { readFiles: true, editFiles: true, executeSafeCommands: true, executeAllCommands: false,
         readFilesExternally: false, editFilesExternally: false, useBrowser: false, useMcp: false, useProcedures: false } });
     expect(Object.values(original.actions).every(Boolean)).toBe(true);
   });
 
   it("cannot broaden an initially declined permission through later global preferences", () => {
-    const ceiling = settings(); ceiling.actions.editFiles = false; ceiling.maxRequests = 2;
+    const ceiling = settings(); ceiling.actions.editFiles = false;
     const constrained = new GovernedLocalAuthority(binding, root, ceiling, () => now);
     expect(constrained.settings(settings()).actions.editFiles).toBe(false);
-    expect(constrained.settings(settings()).maxRequests).toBe(2);
     expect(constrained.canAccessPath("editFiles", "src/app.ts", state)).toBe(false);
   });
 
@@ -56,13 +57,12 @@ describe("bounded local user authority", () => {
     expect(authority.canAccessPath("readFiles", "src/app.ts", state)).toBe(false);
   });
 
-  it.each(["inactive", "plan", "untrusted", "no-workspace", "other-workspace", "quota", "expired", "disabled"])("keeps %s tasks interactive", (reason) => {
+  it.each(["inactive", "plan", "untrusted", "no-workspace", "other-workspace", "expired", "disabled"])("keeps %s tasks interactive", (reason) => {
     if (reason === "inactive") state.active = false;
     if (reason === "plan") state.mode = "plan";
     if (reason === "untrusted") state.workspaceTrusted = false;
     if (reason === "no-workspace") state.workspaceRoot = undefined;
     if (reason === "other-workspace") state.workspaceRoot = directory;
-    if (reason === "quota") state.requests = 20;
     if (reason === "expired") now += 30 * 60_000;
     if (reason === "disabled") state.settings.enabled = false;
     expect(authority.canAccessPath("readFiles", "src/app.ts", state)).toBe(false);
@@ -176,42 +176,45 @@ describe("bounded local user authority", () => {
     expect(authority.canAutoApproveCommand("npm run build", true, state)).toBe(false);
   });
 
-  it("does not renew quota or expiry on reconnect or accept a different workspace", () => {
-    const snapshot = authority.snapshot(20);
-    const restored = new GovernedLocalAuthority(binding, root, settings(), () => now, snapshot);
-    expect(restored.canAccessPath("readFiles", "src/app.ts", state)).toBe(false);
-    const other = new GovernedLocalAuthority(binding, directory, settings(), () => now, authority.snapshot());
+  it("continues approved reads past the old settings limit and across reconnects", () => {
+    const oldSettings = { ...settings(), maxRequests: 20 };
+    const current = new GovernedLocalAuthority(binding, root, oldSettings, () => now);
+    for (let i = 0; i < 25; i++) {
+      expect(current.canAutoApproveCommand("pwd", false, state)).toBe(true);
+      current.recordOutcome("pwd", "succeeded");
+      state.requests++;
+    }
+    // Earlier receipt validation also rejected usage counts above 500 on reload.
+    const receipt = current.snapshot(501);
+    expect(receipt.version).toBe(2);
+    expect(receipt.ceiling).not.toHaveProperty("maxRequests");
+    const resumed = new GovernedLocalAuthority(binding, root, oldSettings, () => now, receipt);
+    state.requests = resumed.approvedRequestCount;
+    expect(state.requests).toBe(501);
+    expect(resumed.canAutoApproveCommand("pwd", false, state)).toBe(true);
+    state.settings.actions.readFiles = false;
+    expect(resumed.canAutoApproveCommand("pwd", false, state)).toBe(false);
+  });
+
+  it("preserves the remaining scope of a previously issued finite delegation across reconnects", () => {
+    const receipt = { ...authority.snapshot(19), version: 1 as const, ceiling: { ...settings(), maxRequests: 20 } };
+    const resumed = new GovernedLocalAuthority(binding, root, settings(), () => now, receipt);
+    state.requests = resumed.approvedRequestCount;
+    expect(state.requests).toBe(19);
+    expect(resumed.canAutoApproveCommand("pwd", false, state)).toBe(true);
+    state.requests++;
+    expect(resumed.canAutoApproveCommand("pwd", false, state)).toBe(false);
+    const next = new GovernedLocalAuthority(binding, root, settings(), () => now, resumed.snapshot());
+    expect(next.canAutoApproveCommand("pwd", false, { ...state, requests: 0 })).toBe(false);
+  });
+
+  it("does not renew expiry on reconnect or accept a different workspace", () => {
+    const receipt = authority.snapshot();
+    const other = new GovernedLocalAuthority(binding, directory, settings(), () => now, receipt);
     expect(other.canAccessPath("readFiles", "project/src/app.ts", { ...state, workspaceRoot: directory })).toBe(false);
-    now += 30 * 60_000;
-    const expired = new GovernedLocalAuthority(binding, root, settings(), () => now, authority.snapshot());
+    now = receipt.expiresAt;
+    const expired = new GovernedLocalAuthority(binding, root, settings(), () => now, receipt);
     expect(expired.canAccessPath("readFiles", "src/app.ts", state)).toBe(false);
-  });
-
-  it("renews quota only after an explicit user decision and keeps the original permission/scope ceiling", () => {
-    state.requests = 20;
-    expect(authority.canAccessPath("readFiles", "src/app.ts", state)).toBe(false);
-    expect(authority.resetRequestBudget(false, state)).toBe(false);
-    state.requests = 0;
-    expect(authority.canAccessPath("readFiles", "src/app.ts", state)).toBe(false);
-    expect(authority.resetRequestBudget(true, state)).toBe(true);
-    expect(authority.canAccessPath("readFiles", "src/app.ts", state)).toBe(true);
-    state.settings.actions.editFiles = false;
-    expect(authority.canAccessPath("editFiles", "src/app.ts", state)).toBe(false);
-  });
-
-  it("does not extend expiry or transfer scope when an explicit quota reset is requested", () => {
-    const expiry = authority.snapshot().expiresAt;
-    state.requests = 20; authority.snapshot(20);
-    expect(authority.resetRequestBudget(true, { ...state, binding: { ...binding, commandId: "other" } })).toBe(false);
-    now = expiry;
-    expect(authority.resetRequestBudget(true, state)).toBe(false);
-    expect(authority.snapshot().expiresAt).toBe(expiry);
-  });
-
-  it("does not erase an exact command decline when the user renews the request budget", () => {
-    authority.recordDecision("pwd", false, state); authority.snapshot(20);
-    expect(authority.resetRequestBudget(true, state)).toBe(true);
-    expect(authority.canAutoApproveCommand("pwd", false, state)).toBe(false);
   });
 
   it.each(["invalid-digest", "non-boolean", "invalid-uses", "null-decision", "duplicate-decision"])(

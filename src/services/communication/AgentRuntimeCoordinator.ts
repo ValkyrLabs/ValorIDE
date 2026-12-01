@@ -1647,7 +1647,7 @@ export class AgentRuntimeCoordinator implements vscode.Disposable {
     }
     const fallback = String(error);
     return fallback === "[object Object]" || fallback === "[object ErrorEvent]"
-      ? "WebSocket connection failed; verify the ValkyrAI /ws STOMP endpoint and session token."
+      ? "WebSocket connection failed; verify the ValkyrAI /swarm STOMP endpoint and session token."
       : fallback;
   }
 

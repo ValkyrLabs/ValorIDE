@@ -32,7 +32,7 @@ exports.activate = async (context) => {
     await context.globalState.update("lmStudioModelId", process.env.VALORIDE_ACCEPTANCE_ENGINEERING_MODEL);
     await context.globalState.update("chatSettings", { mode: "act", llmSource: "local" });
     await context.globalState.update("autoApprovalSettings", {
-      version: 1, enabled: true, maxRequests: 20, enableNotifications: false,
+      version: 1, enabled: true, enableNotifications: false,
       actions: { readFiles: true, readFilesExternally: false, editFiles: false,
         editFilesExternally: false, executeSafeCommands: false, executeAllCommands: false,
         useBrowser: false, useMcp: false, useProcedures: false },

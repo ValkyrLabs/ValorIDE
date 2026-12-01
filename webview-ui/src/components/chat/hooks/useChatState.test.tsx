@@ -1,5 +1,6 @@
 import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ValorIDEMessage } from "@shared/ExtensionMessage";
 import { useChatState } from "./useChatState";
 
 const postMessage = vi.fn();
@@ -40,6 +41,25 @@ describe("useChatState", () => {
     expect(clearTask).not.toHaveBeenCalled();
     expect(cancelTask).toHaveBeenCalledWith({});
     expect(postMessage).not.toHaveBeenCalled();
+  });
+
+  it("resumes an older chat without asking to reset the retired counter", async () => {
+    const command = { ts: 0, type: "ask", ask: "command" } as const;
+    const oldPause = { ts: 1, type: "ask", ask: "auto_approval_max_req_reached" } as const;
+    const resume = { ts: 2, type: "ask", ask: "resume_task" } as const;
+    const { result, rerender } = renderHook(
+      ({ messages }) => useChatState({ messages }),
+      { initialProps: { messages: [command] as ValorIDEMessage[] } },
+    );
+    expect(result.current.enableButtons).toBe(true);
+    rerender({ messages: [oldPause] });
+    expect(result.current.enableButtons).toBe(false);
+    expect(result.current.valorideAsk).toBeUndefined();
+    expect(postMessage).not.toHaveBeenCalled();
+    rerender({ messages: [oldPause, resume] });
+    expect(result.current.primaryButtonText).toBe("Resume Task");
+    await act(() => result.current.handlePrimaryButtonClick());
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith({ type: "askResponse", askResponse: "yesButtonClicked" });
   });
 
   it.each([

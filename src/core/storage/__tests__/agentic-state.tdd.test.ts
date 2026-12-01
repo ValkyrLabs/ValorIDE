@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import { it } from "@jest/globals";
+import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings";
 import { AgenticCapabilityCommandCenterState } from "@shared/AgenticState";
 import { getAllExtensionState } from "../state";
 
@@ -52,6 +53,20 @@ describe("Agentic extension state", () => {
     const history = [{ id: "existing-task", task: "Keep original work" }];
     globalStateValues.set("taskHistory", history);
     expect((await getAllExtensionState(context)).taskHistory).toEqual(history);
+  });
+
+  it("ignores the retired request limit while loading the user's saved approvals", async () => {
+    const { context, globalStateValues } = createContext();
+    const preferences = {
+      ...DEFAULT_AUTO_APPROVAL_SETTINGS,
+      version: 6,
+      enabled: true,
+      actions: { ...DEFAULT_AUTO_APPROVAL_SETTINGS.actions, readFiles: true },
+      enableNotifications: true,
+    };
+    globalStateValues.set("autoApprovalSettings", { ...preferences, maxRequests: 20 });
+    expect((await getAllExtensionState(context)).autoApprovalSettings).toEqual(preferences);
+    expect(DEFAULT_AUTO_APPROVAL_SETTINGS).not.toHaveProperty("maxRequests");
   });
 
   it("posts SWARM status and command audit state to the webview state", async () => {

@@ -89,18 +89,6 @@ export class NotificationService {
   }
 
   /**
-   * Shows notification for max requests reached
-   */
-  showMaxRequestsNotification(maxRequests: number): void {
-    if (this.autoApprovalSettings.enableNotifications) {
-      showSystemNotification({
-        subtitle: "Max Requests Reached",
-        message: `ValorIDE has auto-approved ${maxRequests.toString()} API requests.`,
-      });
-    }
-  }
-
-  /**
    * Shows notification for long running commands
    */
   showLongRunningCommandNotification(): void {

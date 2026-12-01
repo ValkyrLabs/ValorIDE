@@ -177,6 +177,22 @@ describe("CapabilityCommandCenter", () => {
     expect(screen.queryByText("SWARM Online")).not.toBeInTheDocument();
   });
 
+  it("shows a neutral, not-ready connection while a new workspace is being set up", () => {
+    mockUseExtensionState.mockReturnValue({
+      isLoggedIn: true,
+      grayMatterSession: { status: "provisioning", capabilities: {} },
+    });
+
+    render(<CapabilityCommandCenter compact />);
+
+    const setup = screen.getByText("GrayMatter Setup in progress");
+    expect(setup.closest(".capability-command-center__pill")).toHaveClass(
+      "capability-command-center__pill--neutral",
+    );
+    expect(screen.getByText("1 of 3 ready")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("turns GrayMatter quota blocks into recharge, upgrade, and usage recovery actions", async () => {
     mockUseExtensionState.mockReturnValue({
       apiConfiguration: {
@@ -446,7 +462,7 @@ describe("CapabilityCommandCenter", () => {
     expect(screen.getByText("SWARM Error")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "WebSocket connection failed; verify the ValkyrAI /ws STOMP endpoint and session token.",
+        "WebSocket connection failed; verify the ValkyrAI /swarm STOMP endpoint and session token.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("MCP 0 installed / 0 healthy")).toBeInTheDocument();

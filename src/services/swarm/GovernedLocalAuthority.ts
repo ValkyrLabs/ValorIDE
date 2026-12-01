@@ -23,15 +23,17 @@ type CommandDecision = {
   completed: boolean;
   uses: number;
 };
-export interface GovernedLocalAuthoritySnapshot extends Binding {
-  version: 1;
+type AuthorityReceipt = Binding & {
   workspaceRoot?: string;
   issuedAt: number;
   expiresAt: number;
-  ceiling: AutoApprovalSettings;
   decisions: CommandDecision[];
   requestsUsed: number;
-}
+};
+export type GovernedLocalAuthoritySnapshot = AuthorityReceipt & (
+  | { version: 1; ceiling: AutoApprovalSettings & { maxRequests: number } }
+  | { version: 2; ceiling: AutoApprovalSettings }
+);
 
 /** Keep only permissions the user has already enabled for this local task. */
 export function restrictGovernedLocalSettings(
@@ -39,9 +41,9 @@ export function restrictGovernedLocalSettings(
   ceiling: AutoApprovalSettings = settings,
 ): AutoApprovalSettings {
   return {
-    ...settings,
+    version: settings.version,
+    enableNotifications: settings.enableNotifications,
     enabled: settings.enabled === true && ceiling.enabled === true,
-    maxRequests: Math.min(settings.maxRequests, ceiling.maxRequests),
     actions: {
       readFiles: settings.actions.readFiles === true && ceiling.actions.readFiles === true,
       editFiles: settings.actions.editFiles === true && ceiling.actions.editFiles === true,
@@ -97,21 +99,25 @@ export class GovernedLocalAuthority {
   private readonly issuedAt: number;
   private readonly expiresAt: number;
   private readonly decisions = new Map<string, CommandDecision>();
+  // A previously issued delegation retains its original grant until expiry.
+  private readonly legacyRequestLimit?: number;
   private requestsUsed = 0;
 
   constructor(binding: Binding, workspaceRoot: string | undefined, settings: AutoApprovalSettings,
     private readonly now: () => number = Date.now, restored?: GovernedLocalAuthoritySnapshot) {
     this.binding = { commandId: binding.commandId, actionDigest: binding.actionDigest, scopeDigest: binding.scopeDigest };
     const currentRoot = workspaceRoot ? realPath(workspaceRoot) : undefined;
-    const validRestore = restored?.version === 1 && this.matches(restored) &&
+    const validRestore = restored && this.matches(restored) &&
       restored.workspaceRoot === currentRoot && Number.isFinite(restored.issuedAt) &&
       Number.isFinite(restored.expiresAt) && restored.expiresAt > restored.issuedAt &&
       restored.expiresAt <= restored.issuedAt + lifetimeMs && restored.issuedAt <= now() &&
       restored.ceiling && typeof restored.ceiling.enabled === "boolean" && restored.ceiling.actions &&
       [restored.ceiling.actions.readFiles, restored.ceiling.actions.editFiles, restored.ceiling.actions.executeSafeCommands]
         .every((value) => typeof value === "boolean") &&
-      Number.isInteger(restored.ceiling.maxRequests) && restored.ceiling.maxRequests > 0 && restored.ceiling.maxRequests <= 500 &&
-      Number.isInteger(restored.requestsUsed) && restored.requestsUsed >= 0 && restored.requestsUsed <= 500 &&
+      ((restored.version === 2 && !("maxRequests" in restored.ceiling)) ||
+        (restored.version === 1 && Number.isInteger(restored.ceiling.maxRequests) &&
+        restored.ceiling.maxRequests > 0 && restored.ceiling.maxRequests <= 500)) &&
+      Number.isSafeInteger(restored.requestsUsed) && restored.requestsUsed >= 0 &&
       Array.isArray(restored.decisions) && restored.decisions.length <= 500 &&
       restored.decisions.every(validCommandDecision) &&
       new Set(restored.decisions.map((decision) => decision.commandDigest)).size === restored.decisions.length;
@@ -121,6 +127,7 @@ export class GovernedLocalAuthority {
     this.expiresAt = validRestore ? restored.expiresAt : this.issuedAt + lifetimeMs;
     if (validRestore) {
       this.requestsUsed = restored.requestsUsed;
+      if (restored.version === 1) this.legacyRequestLimit = restored.ceiling.maxRequests;
       for (const decision of restored.decisions) {
         this.decisions.set(decision.commandDigest, { ...decision });
       }
@@ -131,26 +138,26 @@ export class GovernedLocalAuthority {
     return restrictGovernedLocalSettings(settings, this.ceiling);
   }
 
+  get approvedRequestCount(): number {
+    return this.requestsUsed;
+  }
+
   snapshot(requestsUsed = this.requestsUsed): GovernedLocalAuthoritySnapshot {
-    if (Number.isInteger(requestsUsed) && requestsUsed >= 0) this.requestsUsed = Math.max(this.requestsUsed, requestsUsed);
-    return { ...this.binding, version: 1, workspaceRoot: this.root, issuedAt: this.issuedAt,
-      expiresAt: this.expiresAt, ceiling: this.settings(this.ceiling),
+    if (Number.isSafeInteger(requestsUsed) && requestsUsed >= 0) this.requestsUsed = Math.max(this.requestsUsed, requestsUsed);
+    const receipt = { ...this.binding, workspaceRoot: this.root, issuedAt: this.issuedAt, expiresAt: this.expiresAt,
       decisions: Array.from(this.decisions.values(), (value) => ({ ...value })), requestsUsed: this.requestsUsed };
+    const ceiling = this.settings(this.ceiling);
+    return this.legacyRequestLimit === undefined
+      ? { ...receipt, version: 2, ceiling }
+      : { ...receipt, version: 1, ceiling: { ...ceiling, maxRequests: this.legacyRequestLimit } };
   }
 
   canUse(action: LocalAction, state: GovernedLocalAuthorityState): boolean {
     const settings = this.settings(state.settings);
-    if (Number.isInteger(state.requests) && state.requests >= 0) this.requestsUsed = Math.max(this.requestsUsed, state.requests);
+    if (!Number.isSafeInteger(state.requests) || state.requests < 0) return false;
+    this.requestsUsed = Math.max(this.requestsUsed, state.requests);
     return this.currentScope(state) && settings.enabled && settings.actions[action] === true &&
-      Number.isInteger(settings.maxRequests) && settings.maxRequests > 0 && settings.maxRequests <= 500 &&
-      Number.isInteger(state.requests) && state.requests >= 0 && this.requestsUsed < settings.maxRequests;
-  }
-
-  /** Only the existing explicit quota decision can renew a spent request budget. */
-  resetRequestBudget(approved: boolean, state: GovernedLocalAuthorityState): boolean {
-    if (approved !== true || !this.currentScope(state)) return false;
-    this.requestsUsed = 0;
-    return true;
+      (this.legacyRequestLimit === undefined || this.requestsUsed < this.legacyRequestLimit);
   }
 
   private currentScope(state: GovernedLocalAuthorityState): boolean {

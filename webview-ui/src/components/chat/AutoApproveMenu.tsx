@@ -1,7 +1,4 @@
-import {
-  VSCodeCheckbox,
-  VSCodeTextField,
-} from "@vscode/webview-ui-toolkit/react";
+import { VSCodeCheckbox } from "@vscode/webview-ui-toolkit/react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import styled from "styled-components";
 import { useExtensionState } from "@thorapi/context/ExtensionStateContext";
@@ -243,21 +240,6 @@ const AutoApproveMenu = ({ style }: AutoApproveMenuProps) => {
     [extensionState.autoApprovalSettings],
   );
 
-  const updateMaxRequests = useCallback(
-    (maxRequests: number) => {
-      const currentSettings = extensionState.autoApprovalSettings;
-      vscode.postMessage({
-        type: "autoApprovalSettings",
-        autoApprovalSettings: {
-          ...currentSettings,
-          version: (currentSettings.version ?? 1) + 1,
-          maxRequests,
-        },
-      });
-    },
-    [extensionState.autoApprovalSettings],
-  );
-
   const updateNotifications = useCallback(
     (enableNotifications: boolean) => {
       const currentSettings = extensionState.autoApprovalSettings;
@@ -464,53 +446,6 @@ const AutoApproveMenu = ({ style }: AutoApproveMenuProps) => {
               opacity: 0.2,
             }}
           />
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              marginTop: "10px",
-              marginBottom: "8px",
-              color: getAsVar(VSC_FOREGROUND),
-            }}
-          >
-            <span style={{ flexShrink: 1, minWidth: 0 }}>Max Requests:</span>
-            <VSCodeTextField
-              // placeholder={DEFAULT_AUTO_APPROVAL_SETTINGS.maxRequests.toString()}
-              value={autoApprovalSettings.maxRequests.toString()}
-              onInput={(e) => {
-                const input = e.target as HTMLInputElement;
-                // Remove any non-numeric characters
-                input.value = input.value.replace(/[^0-9]/g, "");
-                const value = parseInt(input.value);
-                if (!isNaN(value) && value > 0) {
-                  updateMaxRequests(value);
-                }
-              }}
-              onKeyDown={(e) => {
-                // Prevent non-numeric keys (except for backspace, delete, arrows)
-                if (
-                  !/^\d$/.test(e.key) &&
-                  !["Backspace", "Delete", "ArrowLeft", "ArrowRight"].includes(
-                    e.key,
-                  )
-                ) {
-                  e.preventDefault();
-                }
-              }}
-              style={{ flex: 1 }}
-            />
-          </div>
-          <div
-            style={{
-              color: getAsVar(VSC_DESCRIPTION_FOREGROUND),
-              fontSize: "12px",
-              marginBottom: "10px",
-            }}
-          >
-            ValorIDE will automatically make this many API requests before
-            asking for approval to proceed with the task.
-          </div>
           <div style={{ margin: "6px 0" }}>
             <VSCodeCheckbox
               checked={autoApprovalSettings.enableNotifications}

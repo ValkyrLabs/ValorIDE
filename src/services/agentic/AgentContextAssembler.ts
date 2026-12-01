@@ -16,6 +16,7 @@ import {
 } from "@services/graymatter/GrayMatterClient";
 import type { GrayMatterSessionState } from "@services/graymatter/GrayMatterSessionService";
 import type { TenantContext } from "@services/auth/tenantContext";
+import { blocksStoredContext } from "@services/security/StoredContextGuard";
 
 export type GrayMatterReadStatus =
   | "disabled"
@@ -365,6 +366,20 @@ export class AgentContextAssembler {
       const projectedRecord = isRecord(projected) ? projected : {};
       const prompt = getStringField(projectedRecord, "prompt");
       if (!prompt) return undefined;
+      if (blocksStoredContext(prompt)) {
+        const warning = "GrayMatter context was withheld by the stored-content safety check.";
+        return {
+          grayMatter: {
+            citations: [],
+            error: warning,
+            policyState: "unavailable",
+            query,
+            reads: [{ at: readAt, citations: [], query, status: "unavailable", warning }],
+            status: "unavailable",
+          },
+          promptSection: formatGrayMatterPromptSection("unavailable", [], warning),
+        };
+      }
 
       const citations = extractContextPageCitations(page, {
         maxEntries: input.maxEntries ?? DEFAULT_MAX_ENTRIES,
@@ -606,7 +621,21 @@ const extractCitations = (
     const id = getCitationId(entry);
     const content = getCitationContent(entry);
 
-    if (!id || !content || seen.has(id)) {
+    const title =
+      getStringField(entry, "title") ??
+      getStringField(entry, "name") ??
+      getStringField(entry, "fieldName") ??
+      getMetadataTitle(entry);
+    const tags = getStringArrayField(entry, "tags");
+    const type =
+      getStringField(entry, "type") ??
+      getStringField(entry, "sourceType") ??
+      getStringField(entry, "entityType") ??
+      "context";
+    if (
+      !id || !content || seen.has(id) || entry.redacted === true ||
+      [content, id, title, type, tags?.join(" ")].some(blocksStoredContext)
+    ) {
       continue;
     }
 
@@ -614,17 +643,9 @@ const extractCitations = (
     citations.push({
       excerpt: truncate(redactSensitive(content), options.maxEntryChars),
       id,
-      tags: getStringArrayField(entry, "tags"),
-      title:
-        getStringField(entry, "title") ??
-        getStringField(entry, "name") ??
-        getStringField(entry, "fieldName") ??
-        getMetadataTitle(entry),
-      type:
-        getStringField(entry, "type") ??
-        getStringField(entry, "sourceType") ??
-        getStringField(entry, "entityType") ??
-        "context",
+      tags,
+      title,
+      type,
     });
 
     if (citations.length >= options.maxEntries) {

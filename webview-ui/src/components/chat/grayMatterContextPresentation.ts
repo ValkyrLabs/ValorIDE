@@ -1,3 +1,8 @@
+import {
+  GRAYMATTER_PROVISIONING_FAILED_MESSAGE,
+  GRAYMATTER_PROVISIONING_MESSAGE,
+} from "@shared/GrayMatterSession";
+
 export interface GrayMatterContextPayload {
   citations?: number;
   checkedAt?: string;
@@ -55,6 +60,21 @@ export function getGrayMatterContextPresentation(
   if (status === "quota") return issue("credits needed");
   if (payload.policyState === "denied") return issue("access denied");
   if (payload.policyState === "quota") return issue("credits needed");
+  if (status === "provisioning_failed") {
+    return {
+      ...issue("setup failed", false),
+      message: GRAYMATTER_PROVISIONING_FAILED_MESSAGE,
+    };
+  }
+  if (status === "provisioning") {
+    return {
+      title: "workspace setup",
+      statusLabel: "in progress",
+      tone: "neutral",
+      message: GRAYMATTER_PROVISIONING_MESSAGE,
+      showRecoveryActions: false,
+    };
+  }
 
   if (
     payload.policyState &&

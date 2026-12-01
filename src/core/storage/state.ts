@@ -1,11 +1,10 @@
 import * as vscode from "vscode";
 import { DEFAULT_CHAT_SETTINGS } from "@shared/ChatSettings";
 import { DEFAULT_BROWSER_SETTINGS } from "@shared/BrowserSettings";
-import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings";
 import { GlobalStateKey, SecretKey } from "./state-keys";
 import { ApiConfiguration, ApiProvider, ModelInfo } from "@shared/api";
 import { HistoryItem } from "@shared/HistoryItem";
-import { AutoApprovalSettings } from "@shared/AutoApprovalSettings";
+import { AutoApprovalSettings, normalizeAutoApprovalSettings } from "@shared/AutoApprovalSettings";
 import { BrowserSettings } from "@shared/BrowserSettings";
 import { ChatSettings } from "@shared/ChatSettings";
 import { TelemetrySetting } from "@shared/TelemetrySetting";
@@ -486,8 +485,7 @@ export async function getAllExtensionState(context: vscode.ExtensionContext) {
     lastShownAnnouncementId,
     customInstructions,
     taskHistory: Array.isArray(taskHistory) ? taskHistory : [],
-    autoApprovalSettings:
-      autoApprovalSettings || DEFAULT_AUTO_APPROVAL_SETTINGS, // default value can be 0 or empty string
+    autoApprovalSettings: normalizeAutoApprovalSettings(autoApprovalSettings),
     globalValorIDERulesToggles: globalValorIDERulesToggles || {},
     localValorIDERulesToggles: localValorIDERulesToggles || {},
     browserSettings: { ...DEFAULT_BROWSER_SETTINGS, ...browserSettings }, // this will ensure that older versions of browserSettings (e.g. before remoteBrowserEnabled was added) are merged with the default values (false for remoteBrowserEnabled)

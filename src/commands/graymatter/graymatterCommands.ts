@@ -30,7 +30,7 @@ export const registerGrayMatterCommands = (
       connectLocalGrayMatterCommand(context, getMcpHub()),
     ),
     vscode.commands.registerCommand("valoride.graymatter.openMemoryPanel", () =>
-      GrayMatterMemoryPanel.open(context),
+      GrayMatterMemoryPanel.open(context, () => readStoredTenantContext(context)),
     ),
     vscode.commands.registerCommand("valoride.graymatter.signIn", () =>
       signInToGrayMatter(),

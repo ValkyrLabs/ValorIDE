@@ -16,7 +16,6 @@ export interface AutoApprovalSettings {
     useProcedures?: boolean; // Use ValkyrAI procedures; server approval floors remain authoritative
   };
   // Global settings
-  maxRequests: number; // Maximum number of auto-approved requests
   enableNotifications: boolean; // Show notifications for approval and task completion
 }
 
@@ -34,6 +33,11 @@ export const DEFAULT_AUTO_APPROVAL_SETTINGS: AutoApprovalSettings = {
     useMcp: false,
     useProcedures: false,
   },
-  maxRequests: 20,
   enableNotifications: false,
 };
+
+/** Read only supported preferences from stored settings and older webviews. */
+export function normalizeAutoApprovalSettings(settings?: AutoApprovalSettings): AutoApprovalSettings {
+  const { version, enabled, actions, enableNotifications } = settings ?? DEFAULT_AUTO_APPROVAL_SETTINGS;
+  return { version, enabled, actions, enableNotifications };
+}

@@ -102,11 +102,14 @@ export class MothershipService extends EventEmitter {
           console.log("Mothership STOMP disconnected");
           this.handleDisconnected(frame);
         },
-        onStompError: (frame) => {
+        onStompError: () => {
+          // Broker frames can contain sensitive details. Report the stage, not the raw error.
           this.emit(
             "error",
             new Error(
-              "SWARM authentication or connection failed. Sign in at the selected backend and retry.",
+              this.connected
+                ? "SWARM connected, but ValkyrAI rejected a subscription or message. Check the ValorIDE and backend versions, then retry SWARM."
+                : "ValkyrAI rejected the SWARM connection before registration. Check the selected backend and session, then retry SWARM.",
             ),
           );
         },
@@ -205,7 +208,7 @@ export class MothershipService extends EventEmitter {
         ? ` (${String((error as { type?: unknown }).type)})`
         : "";
     return new Error(
-      `${fallback}${detail}. Could not connect to ${target}; verify the ValkyrAI /ws STOMP endpoint is deployed and the session token is valid.`,
+      `${fallback}${detail}. Could not connect to ${target}; verify the selected backend exposes the SWARM STOMP endpoint.`,
     );
   }
 
@@ -256,7 +259,8 @@ export class MothershipService extends EventEmitter {
     const headers = this.buildAgentHeaders();
     const destinations = [
       "/user/queue/swarm-control",
-      `/queue/agents/${this.instanceId}/commands`,
+      // Raw broker queues are server-owned; ValkyrAI binds this private queue to the CONNECT session.
+      `/user/queue/agents/${this.instanceId}/commands`,
     ];
 
     this.subscriptions = destinations.map((destination) =>

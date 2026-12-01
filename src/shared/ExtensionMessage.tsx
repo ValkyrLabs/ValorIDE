@@ -421,7 +421,7 @@ export type ValorIDEAsk =
   | "resume_task"
   | "resume_completed_task"
   | "mistake_limit_reached"
-  | "auto_approval_max_req_reached"
+  | "auto_approval_max_req_reached" // Historical task transcripts only.
   | "browser_action"
   | "browser_action_launch"
   | "use_mcp_server"

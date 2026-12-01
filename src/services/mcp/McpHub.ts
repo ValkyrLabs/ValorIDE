@@ -33,6 +33,7 @@ import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { ExtensionMessage } from "@shared/ExtensionMessage";
 import { appendMcpServerLog, markMcpServerStatus } from "./McpDiagnostics";
 import { scopeGrayMatterMcpArguments } from "@services/graymatter/GrayMatterMcpScope";
+import { resolveGrayMatterCachedLauncher } from "@services/graymatter/GrayMatterCachedLauncher";
 import {
   BaseConfigSchema,
   McpServerConfig,
@@ -209,13 +210,18 @@ export class McpHub {
       );
 
       let transport: StdioClientTransport | SSEClientTransport;
+      const launcher =
+        config.transportType === "stdio"
+          ? await resolveGrayMatterCachedLauncher(name, config)
+          : undefined;
 
       if (config.transportType === "sse") {
         transport = new SSEClientTransport(new URL(config.url), {});
       } else {
+        const effective = launcher?.config ?? config;
         transport = new StdioClientTransport({
-          command: config.command,
-          args: config.args,
+          command: effective.command,
+          args: effective.args,
           env: {
             ...config.env,
             ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
@@ -280,6 +286,19 @@ export class McpHub {
         },
       );
       this.connections.push(connection);
+
+      if (launcher?.status === "missing") {
+        throw new Error(
+          "The saved GrayMatter launcher is no longer installed. Install or update the GrayMatter plugin, then choose Retry Connection.",
+        );
+      }
+      if (launcher?.status === "recovered") {
+        connection.server = appendMcpServerLog(connection.server, {
+          level: "info",
+          message: "Recovered the missing GrayMatter launcher from the installed plugin.",
+          source: "lifecycle",
+        });
+      }
 
       if (config.transportType === "stdio") {
         // transport.stderr is only available after the process has been started. However we can't start it separately from the .connect() call because it also starts the transport. And we can't place this after the connect call since we need to capture the stderr stream before the connection is established, in order to capture errors during the connection process.
@@ -636,7 +655,7 @@ export class McpHub {
       await setTimeoutPromise(500); // artificial delay to show user that server is restarting
       try {
         await this.deleteConnection(serverName);
-        // Try to connect again using existing config
+        // Resolve transient launcher paths again rather than reusing the old process.
         await this.connectToServer(serverName, JSON.parse(config));
         vscode.window.showInformationMessage(
           `${serverName} MCP server connected`,

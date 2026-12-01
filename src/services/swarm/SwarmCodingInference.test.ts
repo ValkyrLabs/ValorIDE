@@ -43,7 +43,6 @@ describe("governed native coding configuration", () => {
         useMcp: true,
         useProcedures: true,
       },
-      maxRequests: 200,
       enableNotifications: true,
     };
 
@@ -52,7 +51,6 @@ describe("governed native coding configuration", () => {
     expect(governed).toMatchObject({
       version: 14,
       enabled: true,
-      maxRequests: 200,
       enableNotifications: true,
       actions: {
         readFiles: true, editFiles: true, executeSafeCommands: true,

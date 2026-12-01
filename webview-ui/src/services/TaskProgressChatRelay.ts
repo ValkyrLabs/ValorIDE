@@ -294,8 +294,7 @@ export class TaskProgressChatRelay {
       message.say === "valorideignore_error" ||
       message.say === "workspace_access_error" ||
       message.ask === "api_req_failed" ||
-      message.ask === "mistake_limit_reached" ||
-      message.ask === "auto_approval_max_req_reached"
+      message.ask === "mistake_limit_reached"
     ) {
       const detail = compactText(message.text, 180);
       return [

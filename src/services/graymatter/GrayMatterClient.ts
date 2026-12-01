@@ -268,7 +268,7 @@ export function requireVerifiedMemoryWrite(
   };
 }
 
-interface MemoryWriteSession {
+interface MemorySession {
   token: string;
   tenantHeaders: string;
 }
@@ -392,6 +392,19 @@ export class GrayMatterClient {
       body: JSON.stringify(payload),
       method: "POST",
     });
+  }
+
+  /** Fetches only the requested record, under one origin-bound account and tenant. */
+  async readMemoryEntry(reference: string): Promise<Record<string, unknown>> {
+    const id = reference.trim().replace(/^MemoryEntry:/i, "").toLowerCase();
+    if (!memoryId(id)) throw new TypeError("Enter a MemoryEntry UUID or MemoryEntry:<UUID>.");
+    const session = await this.memorySession();
+    const entry = await this.request(`/MemoryEntry/${id}`, {}, { session, statuses: [200], explicitRead: true });
+    await this.requireMemorySession(session);
+    if (!memoryRecord(entry) || !memoryId(entry.id) || entry.id.toLowerCase() !== id || entry.trashed === true) {
+      throw new GrayMatterClientError("The requested memory is unavailable.", "unavailable", 404);
+    }
+    return entry;
   }
 
   async listMemory(): Promise<unknown> {
@@ -678,7 +691,7 @@ export class GrayMatterClient {
         ? JSON.stringify(input.metadata)
         : undefined;
 
-    const session = await this.memoryWriteSession();
+    const session = await this.memorySession();
     let id: string | undefined;
     let acknowledged = false;
     try {
@@ -711,7 +724,7 @@ export class GrayMatterClient {
         {},
         { session, statuses: [200] },
       );
-      await this.requireMemoryWriteSession(session);
+      await this.requireMemorySession(session);
       if (
         !memoryRecord(readback) ||
         readback.id !== id ||
@@ -742,23 +755,23 @@ export class GrayMatterClient {
     }
   }
 
-  private async memoryWriteSession(): Promise<MemoryWriteSession> {
+  private async memorySession(): Promise<MemorySession> {
     const token = await this.options.getAuthToken();
     const tenantHeaders = JSON.stringify(
       buildTenantHeaders(await this.options.getTenantContext?.()),
     );
     if (!token)
       throw new GrayMatterClientError(
-        "Sign in before writing GrayMatter memory.",
+        "Sign in to access GrayMatter memory.",
         "unauthenticated",
       );
     return { token, tenantHeaders };
   }
 
-  private async requireMemoryWriteSession(
-    expected: MemoryWriteSession,
+  private async requireMemorySession(
+    expected: MemorySession,
   ): Promise<void> {
-    const current = await this.memoryWriteSession();
+    const current = await this.memorySession();
     if (
       current.token !== expected.token ||
       current.tenantHeaders !== expected.tenantHeaders
@@ -799,7 +812,7 @@ export class GrayMatterClient {
   private async request<T = unknown>(
     path: string,
     init: RequestInit = {},
-    verification?: { session: MemoryWriteSession; statuses: number[] },
+    verification?: { session: MemorySession; statuses: number[]; explicitRead?: boolean },
   ): Promise<T> {
     const token = await this.options.getAuthToken();
     const tenantContext = await this.options.getTenantContext?.();
@@ -828,12 +841,15 @@ export class GrayMatterClient {
       const response = await this.api.request<T>({
         timeoutMs: this.options.requestTimeoutMs,
         body: init.body,
+        ...(verification?.explicitRead ? { maxResponseBytes: 256 * 1024 } : {}),
         headers,
         method: init.method,
         url: `${this.baseUrl}${path}`,
       });
-      if (verification && !verification.statuses.includes(response.status))
+      if (verification && !verification.statuses.includes(response.status)) {
+        if (verification.explicitRead) throw new GrayMatterClientError("The requested memory is unavailable.", "unavailable");
         throw new GrayMatterMemoryWriteUnverifiedError();
+      }
       return response.data;
     } catch (error) {
       if (error instanceof ValkyrLabsApiError) {

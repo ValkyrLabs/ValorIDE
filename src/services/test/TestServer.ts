@@ -132,7 +132,6 @@ async function updateAutoApprovalSettings(
         useBrowser: false, // Keep browser disabled for tests
         useMcp: false, // Keep MCP disabled for tests
       },
-      maxRequests: 10000, // Increase max requests for tests
     };
 
     await updateGlobalState(context, "autoApprovalSettings", updatedSettings);
@@ -704,11 +703,6 @@ function autoRespondToAsk(
       // Provide guidance to continue
       response.askResponse = "messageResponse";
       response.text = "Try breaking down the task into smaller steps.";
-      break;
-
-    case "auto_approval_max_req_reached":
-      // Reset the count to continue
-      response.askResponse = "yesButtonClicked"; // "Reset and continue" button
       break;
 
     case "resume_task":

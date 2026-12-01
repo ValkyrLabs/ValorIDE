@@ -1,6 +1,10 @@
 import * as vscode from "vscode";
 import type { Controller } from "@core/controller";
-import { installedSpecialistCatalog } from "./SpecialistCatalog";
+import {
+  installedSpecialistCatalog,
+  SpecialistNotInstalledError,
+} from "./SpecialistCatalog";
+import { hostedExpertSkills } from "./HostedExpertSkills";
 import { validateSpecialistBrief } from "./specialistContract";
 
 export function registerSpecialists(
@@ -21,29 +25,76 @@ export function registerSpecialists(
             "Use New Task to leave the current ValorIDE chat before starting a specialist session.",
           );
         const catalog = installedSpecialistCatalog();
-        const installed = await catalog.list();
-        if (!installed.length) {
-          await vscode.window.showInformationMessage(
-            "No installed specialists found. Add <skill-name>/SKILL.md to ~/.valoride/skills or ~/.codex/skills.",
-          );
-          return;
-        }
-        const pick = await vscode.window.showQuickPick(
-          installed.map((skill) => ({
+        const hosted = hostedExpertSkills(context);
+        const [installed, available] = await Promise.all([
+          catalog.list(),
+          hosted.list().catch(() => undefined),
+        ]);
+        const installedIds = new Set(installed.map((skill) => skill.id));
+        const options = [
+          ...installed.map((skill) => ({
+            id: skill.id,
             label: skill.id,
             description: skill.source,
             detail: skill.description,
-            skill,
+            installed: skill,
           })),
-          {
-            title: "Installed Specialists",
-            placeHolder: "Choose one skill for this conversation",
-            matchOnDetail: true,
-          },
-        );
+          ...(available ?? [])
+            .filter(({ id }) => !installedIds.has(id))
+            .map(({ id, name }) => ({
+              id,
+              label: name,
+              description: "Download from ValkyrAI",
+              detail: id,
+              installed: undefined,
+            })),
+        ];
+        if (!options.length) {
+          await vscode.window.showInformationMessage(
+            available === undefined
+              ? "No local expert skills found, and the ValkyrAI catalog could not be loaded. Check the selected backend and try again."
+              : "No expert skills are available. Sign in to ValkyrAI or install a local SKILL.md.",
+          );
+          return;
+        }
+        const pick = await vscode.window.showQuickPick(options, {
+          title: "Choose an Expert",
+          placeHolder: "Select an expert to use or install its skill",
+          matchOnDetail: true,
+        });
         if (!pick) return;
+        if (
+          !vscode.workspace.isTrusted ||
+          vscode.workspace.workspaceFolders?.[0]?.uri.toString() !==
+            workspace.toString()
+        ) {
+          throw new Error(
+            "The expert workspace changed. Start again in the new workspace.",
+          );
+        }
+        const download = () =>
+          vscode.window.withProgress(
+            {
+              location: vscode.ProgressLocation.Notification,
+              title: `Preparing ${pick.label}'s skill…`,
+            },
+            () => hosted.open(pick.id),
+          );
+        const profile = pick.installed
+          ? await catalog
+              .load(pick.id, undefined, pick.installed)
+              .catch((error: unknown) => {
+                if (
+                  error instanceof SpecialistNotInstalledError &&
+                  available?.some(({ id }) => id === pick.id)
+                ) {
+                  return download();
+                }
+                throw error; // Never replace invalid, changed, or linked local files.
+              })
+          : await download();
         const brief = await vscode.window.showInputBox({
-          title: `Start ${pick.skill.id}`,
+          title: `Start ${pick.label}`,
           prompt:
             "Give a goal, relevant workspace paths, and what done looks like.",
           ignoreFocusOut: true,
@@ -57,11 +108,7 @@ export function registerSpecialists(
           },
         });
         if (!brief) return;
-        const profile = await catalog.load(
-          pick.skill.id,
-          undefined,
-          pick.skill,
-        );
+        profile.assertHostedSession?.();
         if (!getController())
           await vscode.commands.executeCommand(
             "valoride-dev.SidebarProvider.focus",

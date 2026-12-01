@@ -1,6 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { MothershipService } from "../MothershipService";
 import { WebsocketMessageTypeEnum } from "@thorapi/model";
+import {
+  clearCredentialOrigins,
+  registerCredentialOrigin,
+} from "@shared/CredentialOrigin";
 
 vi.mock("@utils/serverValkyraiHost", () => ({
   getValkyraiBasePath: () => "https://api-0.valkyrlabs.com/v1",
@@ -8,6 +12,12 @@ vi.mock("@utils/serverValkyraiHost", () => ({
 }));
 
 describe("MothershipService", () => {
+  beforeEach(() => {
+    clearCredentialOrigins();
+    registerCredentialOrigin("token", "https://api-0.valkyrlabs.com/v1");
+  });
+  afterEach(clearCredentialOrigins);
+
   it("keeps an active STOMP handshake single-flight", async () => {
     const svc: any = new MothershipService({
       jwtToken: "token",
@@ -74,13 +84,13 @@ describe("MothershipService", () => {
 
     const error = svc.toConnectionError(
       { type: "error" },
-      new URL("wss://api-0.valkyrlabs.com/ws?token=secret"),
+      new URL("wss://api-0.valkyrlabs.com/swarm?token=secret"),
       "Mothership websocket error",
     );
 
     expect(error).toBeInstanceOf(Error);
     expect(error.message).toBe(
-      "Mothership websocket error (error). Could not connect to wss://api-0.valkyrlabs.com/ws; verify the ValkyrAI /ws STOMP endpoint is deployed and the session token is valid.",
+      "Mothership websocket error (error). Could not connect to wss://api-0.valkyrlabs.com/swarm; verify the selected backend exposes the SWARM STOMP endpoint.",
     );
     expect(error.message).not.toContain("secret");
   });
@@ -107,7 +117,7 @@ describe("MothershipService", () => {
     );
   });
 
-  it("subscribes to the authenticated session-scoped SWARM control reply queue", () => {
+  it("subscribes only to authenticated session-scoped SWARM queues", () => {
     const svc: any = new MothershipService({
       jwtToken: "token",
       userId: "user-1",
@@ -118,8 +128,15 @@ describe("MothershipService", () => {
 
     svc.subscribeToMothershipTopics();
 
-    expect(subscribe).toHaveBeenCalledWith(
+    expect(subscribe).toHaveBeenNthCalledWith(
+      1,
       "/user/queue/swarm-control",
+      expect.any(Function),
+      expect.any(Object),
+    );
+    expect(subscribe).toHaveBeenNthCalledWith(
+      2,
+      "/user/queue/agents/valoride-target/commands",
       expect.any(Function),
       expect.any(Object),
     );

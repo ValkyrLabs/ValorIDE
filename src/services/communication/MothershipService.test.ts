@@ -77,6 +77,61 @@ describe("Mothership credential-safe CONNECT", () => {
     expect(() => options.beforeConnect()).toThrow();
     result.disconnect();
   });
+  it("allows registration to start through a broker that rejects raw subscriptions", async () => {
+    const result = new MothershipService({
+      jwtToken: "SYNTHETIC-A",
+      instanceId: "valoride-target",
+    });
+    const onConnected = jest.fn();
+    result.on("connected", onConnected);
+    await result.connect();
+    const client = (result as any).stompClient;
+    client.connected = true;
+    client.subscribe = jest.fn((destination: string) => {
+      if (
+        destination !== "/user/queue/swarm-control" &&
+        destination !== "/user/queue/agents/valoride-target/commands"
+      ) {
+        throw new Error("Unauthorized subscription");
+      }
+      return { unsubscribe: jest.fn() };
+    });
+
+    client.options.onConnect();
+
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    expect(
+      client.subscribe.mock.calls.map(([destination]) => destination),
+    ).toEqual([
+      "/user/queue/swarm-control",
+      "/user/queue/agents/valoride-target/commands",
+    ]);
+    result.disconnect();
+  });
+  it("distinguishes broker errors before and after CONNECT without exposing the error frame", async () => {
+    const result = service();
+    const report = jest.fn();
+    result.on("error", report);
+    await result.connect();
+    const client = (result as any).stompClient;
+    const frame = {
+      body: "SYNTHETIC-FRAME-CONTENT",
+      headers: { message: "SYNTHETIC-FRAME-HEADER" },
+    };
+
+    client.options.onStompError(frame);
+    expect(report.mock.calls[0][0].message).toMatch(/before registration/);
+
+    client.connected = true;
+    client.subscribe = jest.fn(() => ({ unsubscribe: jest.fn() }));
+    client.options.onConnect();
+    client.options.onStompError(frame);
+    expect(report.mock.calls[1][0].message).toMatch(
+      /connected.*rejected a subscription or message/,
+    );
+    expect(report.mock.calls[1][0].message).not.toMatch(/sign in|SYNTHETIC/);
+    result.disconnect();
+  });
   it("cancels a scheduled token reconnect when the user disconnects", async () => {
     const result = service();
     await result.connect();

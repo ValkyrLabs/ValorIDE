@@ -15,7 +15,7 @@ import { ToolExecutionEngine } from "./ToolExecutionEngine";
 import * as vscode from "vscode";
 
 describe("shared tool authority state", () => {
-  it("sees settings reductions after engine creation and charges native auto-approval to the task quota", () => {
+  it("sees settings reductions after engine creation and records native auto-approvals on the task", () => {
     const task = { taskId: "task", autoApprovalSettings: { enabled: true }, consecutiveAutoApprovedRequestsCount: 2,
       ask: jest.fn(), say: jest.fn(), shouldAutoApproveTool: jest.fn(), shouldAutoApproveToolWithPath: jest.fn(),
       sayAndCreateMissingParamError: jest.fn(), removeLastPartialMessageIfExistsWithType: jest.fn(),

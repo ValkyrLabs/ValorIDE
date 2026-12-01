@@ -1401,18 +1401,6 @@ export const ChatRowContent = ({
             ValorIDE is having trouble...
           </span>,
         ];
-      case "auto_approval_max_req_reached":
-        return [
-          <FaExclamationTriangle
-            style={{
-              color: errorColor,
-              marginBottom: "-1.5px",
-            }}
-          />,
-          <span style={{ color: errorColor, fontWeight: "bold" }}>
-            Maximum Requests Reached
-          </span>,
-        ];
       case "graymatter_context":
         return [
           <FaBolt
@@ -3156,22 +3144,7 @@ export const ChatRowContent = ({
             </>
           );
         case "auto_approval_max_req_reached":
-          return (
-            <>
-              <div style={headerStyle}>
-                {icon}
-                {title}
-              </div>
-              <p
-                style={{
-                  ...pStyle,
-                  color: "var(--vscode-errorForeground)",
-                }}
-              >
-                {message.text}
-              </p>
-            </>
-          );
+          return <p style={pStyle}>This task paused at a previous auto-approval limit.</p>;
         case "completion_result": {
           {
             const hasChanges =

@@ -161,7 +161,6 @@ try {
                       version: 1,
                       enabled: false,
                       actions: {},
-                      maxRequests: 20,
                     },
                     localValorIDERulesToggles: {},
                     globalValorIDERulesToggles: {},
@@ -296,6 +295,15 @@ try {
       }
       if (action === "chat") {
         const logoSelector = '.valoride-wordmark img[alt="Valkyr Labs"]';
+        if (kind === "dark") {
+          const approvalMenu = page.locator("::-p-text(Auto-approve:)");
+          await approvalMenu.click();
+          await page.waitForFunction(() => document.body.innerText.includes("Enable Notifications"));
+          const menuText = await page.evaluate(() => document.body.innerText);
+          assert.match(menuText, /Read project files/);
+          assert.doesNotMatch(menuText, /Max Requests/i);
+          await approvalMenu.click();
+        }
         await page.waitForFunction(
           (selector) => {
             const image = document.querySelector(selector);

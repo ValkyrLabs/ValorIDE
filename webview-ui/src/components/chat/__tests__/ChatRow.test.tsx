@@ -1427,6 +1427,23 @@ describe("ChatRow Content - GrayMatter recovery", () => {
     expect(screen.queryByText(/needs attention|unavailable/)).toBeNull();
   });
 
+  it("shows new-account workspace setup as normal progress without recovery prompts", () => {
+    renderGrayMatterResult({ status: "provisioning" });
+    expect(screen.getByText("GrayMatter workspace setup")).toBeInTheDocument();
+    expect(screen.getByText("in progress")).toBeInTheDocument();
+    expect(screen.getByText(/You can keep chatting/)).toBeInTheDocument();
+    expect(screen.queryByText(/needs attention|access denied/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /sign in|credits/i })).toBeNull();
+  });
+
+  it("warns about verified setup failures without suggesting another sign-in", () => {
+    renderGrayMatterResult({ status: "provisioning_failed" });
+    expect(screen.getByText("GrayMatter needs attention")).toBeInTheDocument();
+    expect(screen.getByText("setup failed")).toBeInTheDocument();
+    expect(screen.getByText(/Contact your workspace administrator/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /sign in|credits/i })).toBeNull();
+  });
+
   it("renders the borderless GrayMatter row collapsed by default", () => {
     const onToggleExpand = vi.fn();
     const message = {

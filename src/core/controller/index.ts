@@ -131,8 +131,9 @@ import {
 import { Task, cwd } from "../task";
 import type { DetachedTaskHooks } from "../task/ExternalTaskInteraction";
 import { installedSpecialistCatalog, type SpecialistProfile } from "@integrations/specialists/SpecialistCatalog";
+import { hostedExpertSkills } from "@integrations/specialists/HostedExpertSkills";
 import { parseSpecialistBinding, validateSpecialistBrief } from "@integrations/specialists/specialistContract";
-import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings";
+import { DEFAULT_AUTO_APPROVAL_SETTINGS, normalizeAutoApprovalSettings } from "@shared/AutoApprovalSettings";
 import { ValorIDERulesToggles } from "@shared/valoride-rules";
 import {
   createRuleFile,
@@ -1708,7 +1709,9 @@ export class Controller {
     if (historyItem?.specialist && !specialist) {
       if (!vscode.workspace.isTrusted) throw new Error("Trust this workspace before resuming a specialist task.");
       const binding = parseSpecialistBinding(historyItem.specialist);
-      specialist = await installedSpecialistCatalog().load(binding.id, binding);
+      specialist = historyItem.hostedExpert
+        ? await hostedExpertSkills(this.context).open(binding.id, binding)
+        : await installedSpecialistCatalog().load(binding.id, binding);
     }
     if (specialist && (governedApiConfiguration || historyItem?.governedCodingInference)) {
       throw new Error("Installed specialist instructions are not part of the approved SWARM coding configuration.");
@@ -2371,16 +2374,17 @@ export class Controller {
         if (message.autoApprovalSettings) {
           const currentSettings = (await getAllExtensionState(this.context))
             .autoApprovalSettings;
-          const incomingVersion = message.autoApprovalSettings.version ?? 1;
+          const settings = normalizeAutoApprovalSettings(message.autoApprovalSettings);
+          const incomingVersion = settings.version ?? 1;
           const currentVersion = currentSettings?.version ?? 1;
           if (incomingVersion > currentVersion) {
             await updateGlobalState(
               this.context,
               "autoApprovalSettings",
-              message.autoApprovalSettings,
+              settings,
             );
             // Apply reductions immediately; a governed task cannot exceed its original local ceiling.
-            this.task?.updateAutoApprovalSettings(message.autoApprovalSettings);
+            this.task?.updateAutoApprovalSettings(settings);
             await this.postStateToWebview();
           }
         }

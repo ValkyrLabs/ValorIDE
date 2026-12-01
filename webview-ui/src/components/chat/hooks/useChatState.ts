@@ -58,11 +58,12 @@ export const useChatState = ({ messages, chatSettings }: UseChatStateProps) => {
               setSecondaryButtonText("Start New Task");
               break;
             case "auto_approval_max_req_reached":
-              setTextAreaDisabled(true);
-              setValorIDEAsk("auto_approval_max_req_reached");
-              setEnableButtons(true);
-              setPrimaryButtonText("Proceed");
-              setSecondaryButtonText("Start New Task");
+              // History from an older task has no pending decision on this host.
+              setValorIDEAsk(undefined);
+              setEnableButtons(false);
+              setTextAreaDisabled(false);
+              setPrimaryButtonText(undefined);
+              setSecondaryButtonText(undefined);
               break;
             case "followup":
               setTextAreaDisabled(isPartial);
@@ -320,13 +321,7 @@ export const useChatState = ({ messages, chatSettings }: UseChatStateProps) => {
     if (!enableButtons || !valorideAsk || !secondaryButtonText) return;
 
     setEnableButtons(false);
-    if (
-      [
-        "api_req_failed",
-        "mistake_limit_reached",
-        "auto_approval_max_req_reached",
-      ].includes(valorideAsk)
-    ) {
+    if (["api_req_failed", "mistake_limit_reached"].includes(valorideAsk)) {
       await TaskServiceClient.clearTask({});
       return;
     }

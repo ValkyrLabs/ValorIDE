@@ -2,10 +2,18 @@
 
 export type GrayMatterSessionStatus =
   | "forbidden"
+  | "provisioning"
+  | "provisioning_failed"
   | "quota"
   | "ready"
   | "unauthenticated"
   | "unavailable";
+
+export const GRAYMATTER_PROVISIONING_MESSAGE =
+  "Your private GrayMatter workspace is still being set up. You can keep chatting; ValorIDE will check again on the next task.";
+
+export const GRAYMATTER_PROVISIONING_FAILED_MESSAGE =
+  "The backend reported that your GrayMatter workspace setup failed. You can keep chatting without memory. Contact your workspace administrator if this persists.";
 
 export type GrayMatterRecoveryActionId =
   | "buy_credits"

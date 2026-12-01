@@ -110,6 +110,7 @@ import {
   type ContextEfficiencyProfile,
 } from "@core/context/context-management/ContextEfficiency";
 import type { SpecialistProfile } from "@integrations/specialists/SpecialistCatalog";
+import { attachExpertReference } from "@integrations/specialists/attachExpertReference";
 import { loadMcpDocumentation } from "@core/prompts/loadMcpDocumentation";
 import {
   ensureRulesDirectoryExists,
@@ -179,7 +180,6 @@ import {
 import { ToolDescriptionHelper } from "./ToolDescriptionHelper";
 import { TagProcessingUtils } from "./TagProcessingUtils";
 import { ErrorHandlingUtils } from "./ErrorHandlingUtils";
-import { ToolApprovalManager } from "./ToolApprovalManager";
 import { ToolExecutionEngine } from "./ToolExecutionEngine";
 import { getStatusBarService } from "@services/StatusBarService";
 import { buildTaskSummary } from "./summary/TaskSummaryBuilder";
@@ -453,6 +453,7 @@ export class Task {
           ? openedRoot.fsPath : undefined,
         autoApprovalSettings, Date.now, historyItem?.governedLocalAuthority);
       this.autoApprovalSettings = this.governedLocalAuthority.settings(autoApprovalSettings);
+      this.consecutiveAutoApprovedRequestsCount = this.governedLocalAuthority.approvedRequestCount;
     }
     // Now that taskId is initialized, we can build the API handler
     this.api = buildApiHandler({
@@ -618,6 +619,7 @@ export class Task {
           await this.checkpointTracker?.getShadowGitConfigWorkTree(),
         conversationHistoryDeletedRange: this.conversationHistoryDeletedRange,
         specialist: this.specialist?.binding,
+        ...(this.specialist?.hostedReference ? { hostedExpert: true } : {}),
         governedCodingInference: this.governedCodingInference,
         governedLocalAuthority: this.governedLocalAuthority?.snapshot(this.consecutiveAutoApprovedRequestsCount),
       });
@@ -1861,11 +1863,9 @@ export class Task {
       includeFileDetails = false; // we only need file details the first time
 
       //  The way this agentic loop works is that valoride will be given a task that he then calls tools to complete. unless there's an attempt_completion call, we keep responding back to him with his tool's responses until he either attempt_completion or does not use anymore tools. If he does not use anymore tools, we ask him to consider if he's completed the task and then call attempt_completion, otherwise proceed with completing the task.
-      // There is a MAX_REQUESTS_PER_TASK limit to prevent infinite requests, but ValorIDE is prompted to finish the task as efficiently as he can.
 
       //const totalCost = this.calculateApiCost(totalInputTokens, totalOutputTokens)
       if (didEndLoop) {
-        // For now a task never 'completes'. This will only happen if the user hits max requests and denies resetting the count.
         //this.say("task_completed", `Task completed. Total API usage cost: ${totalCost}`)
         await this.reportTerminal({
           confidence: "EXPLICIT",
@@ -2442,7 +2442,7 @@ export class Task {
   }
 
   shouldAutoApproveCommand(command: string, requiresApproval: boolean): boolean | undefined {
-    if (this.externalInteractions) return false;
+    if (this.externalInteractions || this.specialist?.hostedReference) return false;
     return this.governedLocalAuthority?.canAutoApproveCommand(command, requiresApproval, this.localAuthorityState());
   }
 
@@ -2457,6 +2457,10 @@ export class Task {
   // Returns bool for most tools, and tuple for tools with nested settings
   shouldAutoApproveTool(toolName: ToolUseName): boolean | [boolean, boolean] {
     if (this.externalInteractions) return false;
+    const hosted = Boolean(this.specialist?.hostedReference);
+    if (hosted && !["read_file", "list_files", "list_code_definition_names", "search_files"].includes(toolName)) {
+      return false;
+    }
     if (this.governedLocalAuthority) {
       const state = this.localAuthorityState();
       switch (toolName) {
@@ -2477,7 +2481,7 @@ export class Task {
         case "search_files":
           return [
             this.autoApprovalSettings.actions.readFiles,
-            this.autoApprovalSettings.actions.readFilesExternally ?? false,
+            !hosted && (this.autoApprovalSettings.actions.readFilesExternally ?? false),
           ];
         case "write_to_file":
         case "replace_in_file":
@@ -2595,6 +2599,17 @@ export class Task {
         }),
       );
       await updateGlobalState(this.context, "grayMatterSession", refreshed);
+      if (
+        refreshed.status === "provisioning" ||
+        refreshed.status === "provisioning_failed" ||
+        session?.status === "provisioning" ||
+        session?.status === "provisioning_failed"
+      ) {
+        getStatusBarService().updateGrayMatterStatus(
+          refreshed.status,
+          refreshed.error ?? refreshed.recovery?.message,
+        );
+      }
       return refreshed;
     };
 
@@ -2933,7 +2948,9 @@ export class Task {
           task: taskIntent,
         },
       );
+      this.specialist?.assertHostedSession?.();
       if (this.specialist) systemPrompt += this.specialist.systemPrompt;
+      const expertReference = this.specialist?.hostedReference;
 
       const settingsCustomInstructions = this.customInstructions?.trim();
       const preferredLanguage = getLanguageKey(
@@ -2997,7 +3014,8 @@ export class Task {
           await ensureTaskDirectoryExists(this.getContext(), this.taskId),
           {
             inputTokenBudget: contextProfile.inputTokenBudget,
-            systemPromptTokens: estimateTextTokens(systemPrompt),
+            systemPromptTokens: estimateTextTokens(systemPrompt) +
+              (expertReference ? estimateTextTokens(expertReference) + 4 : 0),
           },
         );
 
@@ -3007,9 +3025,13 @@ export class Task {
         await this.saveValorIDEMessagesAndUpdateHistory();
       }
 
+      const conversation = attachExpertReference(
+        contextManagementMetadata.truncatedConversationHistory,
+        expertReference,
+      );
       const promptMetrics = measurePromptTokens(
         systemPrompt,
-        contextManagementMetadata.truncatedConversationHistory,
+        conversation,
         agentContextSection,
       );
       const currentApiReqIndex = findLastIndex(
@@ -3046,10 +3068,8 @@ export class Task {
         await this.saveValorIDEMessagesAndUpdateHistory();
       }
 
-      const stream = this.api.createMessage(
-        systemPrompt,
-        contextManagementMetadata.truncatedConversationHistory,
-      );
+      this.specialist?.assertHostedSession?.();
+      const stream = this.api.createMessage(systemPrompt, conversation);
       const iterator = stream[Symbol.asyncIterator]();
 
       const firstChunkTimeoutMs = resolveFirstChunkTimeoutMs(
@@ -5547,28 +5567,6 @@ export class Task {
         );
       }
       this.consecutiveMistakeCount = 0;
-    }
-
-    if (
-      this.autoApprovalSettings.enabled &&
-      this.consecutiveAutoApprovedRequestsCount >=
-        this.autoApprovalSettings.maxRequests
-    ) {
-      if (this.autoApprovalSettings.enableNotifications) {
-        showSystemNotification({
-          subtitle: "Max Requests Reached",
-          message: `ValorIDE has auto-approved ${this.autoApprovalSettings.maxRequests.toString()} API requests.`,
-        });
-      }
-      const decision = await this.ask(
-        "auto_approval_max_req_reached",
-        `ValorIDE has auto-approved ${this.autoApprovalSettings.maxRequests.toString()} API requests. Would you like to reset the count and proceed with the task?`,
-      );
-      if (!ToolApprovalManager.normalizeApprovalResponse(decision.response, decision.text, decision.images).approved) {
-        return true;
-      }
-      this.consecutiveAutoApprovedRequestsCount = 0;
-      this.governedLocalAuthority?.resetRequestBudget(true, this.localAuthorityState());
     }
 
     // get previous api req's index to check token usage and determine if we need to truncate conversation history

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ed">
+  <meta name="description" content="GrayMatter — a durable memory layer for your AI. Connect decisions, preserve context, and give every new conversation a head start.">
+  <title>GrayMatter — Intelligence has a memory.</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./main.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="GrayMatter home"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2 28 9v14l-12 7L4 23V9Z M16 2v28 M4 9l24 14 M28 9 4 23 M4 16h24" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>graymatter<span class="brand-dot">®</span></a>
+    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#built-for">Built for builders</a><a href="#principles">Our principles <span>↗</span></a></nav>
+    <a class="header-cta" href="#explore">Explore GrayMatter <span>↗</span></a>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="status-dot"></span> THE MEMORY LAYER FOR AI</p>
+        <h1 id="hero-title">Intelligence<br>has a <em>memory.</em></h1>
+        <p class="hero-description">Great thinking shouldn’t start from zero.<br>Give your AI a connected, lasting memory.<br>Every conversation builds on the last.</p>
+        <div class="hero-actions"><a class="button button-blue" href="#explore">Meet your second mind <span>↗</span></a><a class="text-link" href="#how-it-works"><span class="play-icon">▶</span> See how it works</a></div>
+        <div class="hero-footnote"><span class="tiny-network">✳</span><span>Context that stays.<br><strong>Intelligence that compounds.</strong></span></div>
+      </div>
+      <div class="visual" id="memory-visual">
+        <div class="visual-grid" aria-hidden="true"></div>
+        <div class="orbital orbital-one" aria-hidden="true"></div>
+        <div class="orbital orbital-two" aria-hidden="true"></div>
+        <canvas id="memory-canvas" role="img" aria-label="Interactive three-dimensional constellation connecting project decisions, team knowledge, and personal preferences"></canvas>
+        <div class="graph-label label-one"><span class="label-symbol">⌘</span><span>Ideas become context<small>PROJECT MEMORY</small></span></div>
+        <div class="graph-label label-two"><span class="label-symbol">↗</span><span>Nothing starts from zero<small>CONNECTED KNOWLEDGE</small></span></div>
+        <div class="graph-coordinate coord-top" aria-hidden="true">GM—001 / CONNECTED CONTEXT</div>
+        <div class="graph-coordinate coord-bottom" aria-hidden="true">X: 0.847 &nbsp; Y: 0.392 &nbsp; Z: 0.618</div>
+        <div class="scene-controls"><span><span class="status-dot"></span> MEMORY IN MOTION</span><button id="motion-toggle" type="button" aria-pressed="false" aria-label="Pause 3D animation">Ⅱ</button></div>
+        <p class="scene-hint">MOVE TO EXPLORE <span>↔</span></p>
+      </div>
+      <div class="hero-bottom"><span>A little less repetition. A lot more possibility.</span><a href="#how-it-works">SCROLL TO CONNECT <span>↓</span></a><span class="edition">BUILT BY VALKYR LABS / 2026</span></div>
+    </section>
+
+    <section class="ecosystem" aria-label="Product ecosystem"><p>ONE MEMORY.<br><strong>EVERYWHERE YOU THINK.</strong></p><div><span class="ecosystem-mark">⌘</span> Your agents</div><div><span class="ecosystem-mark">◈</span> Your projects</div><div><span class="ecosystem-mark">✳</span> Your team</div><div class="ecosystem-last">Connected through <strong>MCP ↗</strong></div></section>
+
+    <section id="how-it-works" class="section how-section">
+      <div class="section-heading"><p class="eyebrow">01 / FROM INFORMATION TO UNDERSTANDING</p><div class="heading-row"><h2>Not just stored.<br><em>Connected.</em></h2><p>A chat history remembers what was said.<br>GrayMatter helps preserve what matters.<br>Decisions. Preferences. The why behind the work.</p></div></div>
+      <div class="feature-grid">
+        <article class="feature"><div class="feature-art capture-art" aria-hidden="true"><div class="mini-note">“Let’s use named exports.”<span>DECISION CAPTURED <b>✓</b></span></div><i class="art-cross">+</i></div><div class="feature-title"><span>01</span><h3>Keep the good thinking.</h3></div><p>Turn meaningful decisions and preferences into durable context, rather than another forgotten conversation.</p></article>
+        <article class="feature"><div class="feature-art connect-art" aria-hidden="true"><span class="mini-node node-a">YOU</span><span class="mini-node node-b">PROJECT</span><span class="mini-node node-c">TEAM</span><span class="mini-core">✳</span></div><div class="feature-title"><span>02</span><h3>Find the connections.</h3></div><p>Bring personal preferences, project knowledge, and team conventions into a shared context layer.</p></article>
+        <article class="feature"><div class="feature-art recall-art" aria-hidden="true"><div class="recall-query">↗ &nbsp; What did we decide?</div><div class="recall-answer"><span>◈ &nbsp; RELEVANT CONTEXT</span><i></i><i></i><i></i></div></div><div class="feature-title"><span>03</span><h3>Start a step ahead.</h3></div><p>Retrieve relevant memories for the task at hand. Less re-explaining. More moving the work forward.</p></article>
+      </div>
+    </section>
+
+    <section id="explore" class="demo-section section" aria-labelledby="demo-title">
+      <div class="demo-copy"><p class="eyebrow">02 / A SMALL DEMO. A BIG DIFFERENCE.</p><h2 id="demo-title">A new conversation.<br><em>Not a blank slate.</em></h2><p>Choose a memory scope. See how remembered context can give your next conversation a better starting point.</p><div class="demo-disclosure"><span class="status-dot"></span> INTERACTIVE EXAMPLE — NO LIVE DATA</div><div class="scope-tabs" role="group" aria-label="Example memory scope"><button type="button" data-scope="project" aria-pressed="true">Project</button><button type="button" data-scope="organization" aria-pressed="false">Team</button><button type="button" data-scope="user" aria-pressed="false">Personal</button></div><a class="text-link" href="https://valkyrlabs.com/login?redirect=/graymatter/install/mcp">Connect with Valkyr Labs <span>↗</span></a></div>
+      <div class="demo-window"><div class="window-bar"><span class="window-dots">● ● ●</span><span>graymatter / context</span><span>↗</span></div><div class="demo-body"><div class="demo-prompt"><span class="prompt-avatar">↗</span><p id="demo-question">What should I know before starting?</p></div><div class="memory-result" aria-live="polite" aria-atomic="true"><div class="result-heading"><span class="result-icon">✳</span><span>Remembered context<small id="demo-scope">PROJECT / EXAMPLE</small></span><span class="result-check">✓</span></div><p id="demo-answer">This project uses TypeScript and named exports. Keep validation in the existing schema layer, and add a test for every behavior change.</p><div class="source-chip" id="demo-source">◈ &nbsp; Project conventions · decision</div></div><div class="demo-bottom"><span>CONTEXT, NOT GUESSWORK.</span><span>✳</span></div></div></div>
+    </section>
+
+    <section id="built-for" class="section builders-section"><p class="eyebrow">03 / MADE FOR THE WAY YOU BUILD</p><div class="heading-row"><h2>Many minds.<br><em>One thread.</em></h2><p>From your first prompt to a team of agents,<br>give good thinking somewhere to grow.</p></div><div class="builder-grid"><article><span class="builder-icon">⌘</span><h3>For developers</h3><p>Carry your conventions and architectural decisions into the next coding session.</p><a href="#explore" data-demo-link="project">Explore project memory <span>↗</span></a></article><article><span class="builder-icon">◈</span><h3>For teams</h3><p>Give shared standards a durable home, with explicit scopes for organizational context.</p><a href="#explore" data-demo-link="organization">Explore team memory <span>↗</span></a></article><article><span class="builder-icon">✳</span><h3>For agent builders</h3><p>Connect memory to your workflows through an MCP-oriented context layer.</p><a href="#explore" data-demo-link="user">Explore remembered preferences <span>↗</span></a></article></div></section>
+
+    <section id="principles" class="principles-section section"><div><p class="eyebrow">MEMORY WITH INTENTION</p><h2>Your context.<br><em>Not a free-for-all.</em></h2></div><div class="principles-list"><article><span>01</span><div><h3>Scope is a boundary.</h3><p>Personal, project, and organizational memory have different purposes. Keep those distinctions explicit.</p></div></article><article><span>02</span><div><h3>Permission before retrieval.</h3><p>Useful context should never come at the expense of access controls. Authorization belongs in the memory layer.</p></div></article><article><span>03</span><div><h3>Remember what matters.</h3><p>Durable decisions over conversation noise. Context should help the next task, not overwhelm it.</p></div></article></div></section>
+
+    <section class="closing section"><p class="eyebrow"><span class="status-dot"></span> YOUR NEXT GREAT IDEA HAS A HEAD START.</p><h2>Think forward.<br><em>Remember better.</em></h2><a class="button button-ivory" href="https://valkyrlabs.com/login?redirect=/graymatter/install/mcp">Explore GrayMatter <span>↗</span></a><div class="closing-watermark" aria-hidden="true">✳</div></section>
+  </main>
+  <footer><a class="brand" href="#">graymatter<span class="brand-dot">®</span></a><p>A lasting memory. A thinking advantage.</p><a href="https://valkyrlabs.com">A VALKYR LABS PRODUCT ↗</a><span>© 2026 Valkyr Labs</span></footer>
+</body>
+</html>

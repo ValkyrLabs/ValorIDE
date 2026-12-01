@@ -8,6 +8,10 @@ import {
   FaTerminal,
 } from "react-icons/fa";
 import type { AgenticCapabilityCommandCenterState } from "@shared/AgenticState";
+import {
+  GRAYMATTER_PROVISIONING_FAILED_MESSAGE,
+  GRAYMATTER_PROVISIONING_MESSAGE,
+} from "@shared/GrayMatterSession";
 import type { McpServer } from "@shared/mcp";
 import { useExtensionState } from "@thorapi/context/ExtensionStateContext";
 import { useMothershipOptional } from "@thorapi/context/MothershipContext";
@@ -27,7 +31,7 @@ type GrayMatterLike = {
   status?: string;
 };
 
-type PillTone = "ok" | "warn" | "error";
+type PillTone = "ok" | "neutral" | "warn" | "error";
 
 const capabilityLabels: Array<[string, string]> = [
   ["agent", "agent"],
@@ -57,6 +61,18 @@ const grayMatterLabel = (
   switch (grayMatterSession?.status) {
     case "ready":
       return { detail: "", status: "Ready", tone: "ok" };
+    case "provisioning":
+      return {
+        detail: GRAYMATTER_PROVISIONING_MESSAGE,
+        status: "Setup in progress",
+        tone: "neutral",
+      };
+    case "provisioning_failed":
+      return {
+        detail: GRAYMATTER_PROVISIONING_FAILED_MESSAGE,
+        status: "Setup failed",
+        tone: "error",
+      };
     case "unauthenticated":
       return {
         detail: "Sign in to enable memory",
@@ -119,7 +135,7 @@ const isUnhelpfulErrorDetail = (value?: string): boolean =>
 
 const normalizeSwarmErrorDetail = (
   value: string | undefined,
-  endpointHint = "/ws",
+  endpointHint = "/swarm",
 ): string =>
   isUnhelpfulErrorDetail(value)
     ? `WebSocket connection failed; verify the ValkyrAI ${endpointHint} STOMP endpoint and session token.`
@@ -441,13 +457,20 @@ const CapabilityCommandCenter = ({
   });
   const recentCommands = agenticState?.recentCommands ?? [];
   const latestCommand = recentCommands[0];
+  const isWorkspaceSetup =
+    grayMatterSession?.status === "provisioning" ||
+    grayMatterSession?.status === "provisioning_failed";
   const [dismissedPrompts, setDismissedPrompts] = React.useState<
     Record<string, boolean>
   >({});
   const services = (
     <div className="capability-command-center__grid">
       <StatusPill
-        detail={enabledCapabilityLabel(grayMatterSession)}
+        detail={
+          isWorkspaceSetup
+            ? grayMatter.detail
+            : enabledCapabilityLabel(grayMatterSession)
+        }
         icon={<FaBrain aria-hidden="true" />}
         title={`GrayMatter ${grayMatter.status}`}
         tone={grayMatter.tone}
