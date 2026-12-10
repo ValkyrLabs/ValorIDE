@@ -66,10 +66,18 @@ function calculateApiCostInternal(
     }
   }
 
+  const cachePrice = (
+    tiers: ModelInfo["cacheReadsPriceTiers"],
+    base: number | undefined,
+  ): number => {
+    if (!tiers?.length || totalInputTokensForPricing === undefined) return base || 0;
+    const sorted = [...tiers].sort((a, b) => a.tokenLimit - b.tokenLimit);
+    return (sorted.find(tier => totalInputTokensForPricing <= tier.tokenLimit) ?? sorted[sorted.length - 1]).price;
+  };
   const cacheWritesCost =
-    ((modelInfo.cacheWritesPrice || 0) / 1_000_000) * cacheCreationInputTokens;
+    (cachePrice(modelInfo.cacheWritesPriceTiers, modelInfo.cacheWritesPrice) / 1_000_000) * cacheCreationInputTokens;
   const cacheReadsCost =
-    ((modelInfo.cacheReadsPrice || 0) / 1_000_000) * cacheReadInputTokens;
+    (cachePrice(modelInfo.cacheReadsPriceTiers, modelInfo.cacheReadsPrice) / 1_000_000) * cacheReadInputTokens;
   // Use effectiveInputPrice for baseInputCost. Note: 'inputTokens' here is the potentially adjusted count (e.g., non-cached for OpenAI)
   const baseInputCost = (effectiveInputPrice / 1_000_000) * inputTokens;
   // Use effectiveOutputPrice for outputCost

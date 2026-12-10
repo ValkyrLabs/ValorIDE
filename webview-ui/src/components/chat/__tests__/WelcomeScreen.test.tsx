@@ -58,20 +58,20 @@ describe("Chat welcome", () => {
     );
     expect(logo).toHaveAttribute(
       "src",
-      expect.stringMatching(/VALKYR_LABS_INC_LOGO\.png$/),
+      expect.stringMatching(/^data:image\/png;base64,iVBORw0KGgo/),
     );
     expect(
-      new URL(logo.getAttribute("src")!, window.location.href).origin,
-    ).toBe(window.location.origin);
+      screen.getByRole("region", { name: "What are we building?" }),
+    ).toHaveClass("valoride-chat-welcome--empty");
     expect(
-      screen.getByRole("heading", { name: "What are we building?" }),
-    ).toBeVisible();
+      screen.getByRole("link", { name: "Explore ThorAPI" }),
+    ).toHaveAttribute("href", "https://valkyrlabs.com/thorapi");
     expect(
       screen.queryByRole("heading", { name: "Chat History" }),
     ).not.toBeInTheDocument();
   });
 
-  it("labels the history cards with a level-two heading and preserves their actions", () => {
+  it("puts the welcome prompt below history and preserves the card actions", () => {
     extensionState.taskHistory = [
       {
         id: "history-1",
@@ -85,9 +85,16 @@ describe("Chat welcome", () => {
     const showHistoryView = vi.fn();
     renderWelcome(showHistoryView);
 
-    const history = within(
-      screen.getByRole("region", { name: "Chat History" }),
-    );
+    const historyRegion = screen.getByRole("region", { name: "Chat History" });
+    const history = within(historyRegion);
+    const welcome = screen.getByRole("region", {
+      name: "What are we building?",
+    });
+    expect(welcome).not.toHaveClass("valoride-chat-welcome--empty");
+    expect(
+      historyRegion.compareDocumentPosition(welcome) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     const heading = history.getByRole("heading", {
       name: "Chat History",
       level: 2,
@@ -104,5 +111,24 @@ describe("Chat welcome", () => {
     });
     fireEvent.click(history.getByRole("button", { name: /view all history/i }));
     expect(showHistoryView).toHaveBeenCalledOnce();
+  });
+
+  it("centers the prompt when no history record can be opened", () => {
+    extensionState.taskHistory = [
+      {
+        id: "incomplete",
+        ts: 0,
+        task: "",
+        tokensIn: 0,
+        tokensOut: 0,
+        totalCost: 0,
+      },
+    ];
+    renderWelcome();
+
+    expect(screen.queryByRole("region", { name: "Chat History" })).toBeNull();
+    expect(
+      screen.getByRole("region", { name: "What are we building?" }),
+    ).toHaveClass("valoride-chat-welcome--empty");
   });
 });

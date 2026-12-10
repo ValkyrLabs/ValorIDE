@@ -2,16 +2,20 @@ import React from "react";
 import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import TelemetryBanner from "@thorapi/components/common/TelemetryBanner";
 import Announcement from "@thorapi/components/chat/Announcement";
-import HistoryPreview from "@thorapi/components/history/HistoryPreview";
+import HistoryPreview, {
+  canPreviewHistoryItem,
+} from "@thorapi/components/history/HistoryPreview";
 import AutoApproveMenu from "@thorapi/components/chat/AutoApproveMenu";
-import valkyrLabsLogo from "../../../../assets/VALKYR_LABS_INC_LOGO.png";
+import type { HistoryItem } from "@shared/HistoryItem";
+// Keep the logo available under the same image CSP in packaged and HMR webviews.
+import valkyrLabsLogo from "../../../../assets/VALKYR_LABS_INC_LOGO.png?inline";
 
 interface WelcomeScreenProps {
   version: string;
   telemetrySetting: string;
   showAnnouncement: boolean;
   hideAnnouncement: () => void;
-  taskHistory: any[];
+  taskHistory: HistoryItem[];
   showHistoryView: () => void;
 }
 
@@ -23,24 +27,18 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
   taskHistory,
   showHistoryView,
 }) => {
+  const hasHistory = taskHistory.some(canPreviewHistoryItem);
+
   return (
     <>
-      <div
-        style={{
-          flex: "1",
-          minHeight: 0,
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          paddingBottom: "10px",
-        }}
-      >
+      <div className="valoride-chat-welcome-content">
         {telemetrySetting === "unset" && <TelemetryBanner />}
         {showAnnouncement && (
           <Announcement version={version} hideAnnouncement={hideAnnouncement} />
         )}
+        {hasHistory && <HistoryPreview showHistoryView={showHistoryView} />}
         <section
-          className="valoride-chat-welcome"
+          className={`valoride-chat-welcome${hasHistory ? "" : " valoride-chat-welcome--empty"}`}
           aria-labelledby="chat-welcome-title"
         >
           <a
@@ -63,9 +61,6 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             Explore ThorAPI
           </VSCodeLink>
         </section>
-        {taskHistory.length > 0 && (
-          <HistoryPreview showHistoryView={showHistoryView} />
-        )}
       </div>
 
       <AutoApproveMenu

@@ -37,6 +37,7 @@ import {
   clearStoredJwtToken,
   clearStoredPrincipal,
   hydrateStoredCredentials,
+  reconcileSignedOutAuthSession,
   storeJwtToken,
   writeStoredPrincipal,
 } from "@thorapi/utils/accessControl";
@@ -260,7 +261,7 @@ export const ExtensionStateContextProvider: React.FC<{
           } else {
             setJwtToken(undefined);
             setAuthenticatedUser(undefined);
-            clearStoredAuthSession("extension-state");
+            reconcileSignedOutAuthSession();
           }
         } catch {
           clearStoredAuthSession("origin-mismatch");

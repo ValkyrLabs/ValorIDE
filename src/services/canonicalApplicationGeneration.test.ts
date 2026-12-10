@@ -375,6 +375,27 @@ describe("canonical application generation handoff", () => {
     expect(created).toHaveLength(2); expect(created[0][0].json.idempotencyKey).not.toBe(created[1][0].json.idempotencyKey);
     await next.complete();
   });
+  it("recovers a temporary 503 during admission with the same key and launches once", async () => {
+    const handler = json.getMockImplementation()!;
+    let unavailable = true;
+    options.onProgress = jest.fn();
+    json.mockImplementation(async input => {
+      if (input.method === "POST" && input.url.endsWith("/requests") && unavailable) {
+        unavailable = false;
+        throw new ValkyrLabsApiError("request creation is busy", 503);
+      }
+      return handler(input);
+    });
+
+    const generated = await generateCanonicalArchive(options);
+    const creates = json.mock.calls.filter(([call]) => call.method === "POST" && call.url.endsWith("/requests"));
+    expect(creates).toHaveLength(2);
+    expect(creates[1][0].json).toEqual(creates[0][0].json);
+    expect(json.mock.calls.filter(([call]) => call.method === "POST" && call.url.endsWith("/run"))).toHaveLength(1);
+    expect(options.onProgress).toHaveBeenCalledWith(expect.stringContaining("reconnect"));
+    expect(generated.archive).toEqual(archive);
+    await generated.complete();
+  });
   it("replays the same idempotency key when creation succeeds but its response is lost", async () => {
     const handler = json.getMockImplementation()!;
     let lost = true;

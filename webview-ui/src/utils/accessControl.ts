@@ -34,17 +34,20 @@ const JWT_SESSION_KEY = "jwtSession";
 const AUTH_USER_STORAGE_KEY = "authenticatedUser";
 const JWT_PERSIST_FLAG_KEY = "valoride.persistJwt";
 const AUTH_SESSION_INVALIDATED_EVENT = "authSessionInvalidated";
-const AUTH_STORAGE_KEYS = [
-  "valoride.jwtOrigin",
+const AUTH_SESSION_STORAGE_KEYS = [
   STORAGE_KEY,
   AUTH_USER_STORAGE_KEY,
   JWT_STORAGE_KEY,
   AUTH_TOKEN_KEY,
-  "jwtSession",
+  JWT_SESSION_KEY,
   "auth_token",
   "valoride_jwt",
   "temp_auth_token",
   "VALKYR_AUTH",
+] as const;
+const AUTH_STORAGE_KEYS = [
+  "valoride.jwtOrigin",
+  ...AUTH_SESSION_STORAGE_KEYS,
   "2fa_methods",
   "oauth_post_login_redirect",
   "oauth_last_event",
@@ -648,6 +651,23 @@ export const clearStoredAuthSession = (source?: string): void => {
       }),
     );
   }
+};
+
+// A settings snapshot from an already signed-out host is not a logout.
+export const reconcileSignedOutAuthSession = (): void => {
+  if (typeof window === "undefined") return;
+  const hasStoredSession = (["sessionStorage", "localStorage"] as const).some(
+    (name) => {
+      try {
+        return AUTH_SESSION_STORAGE_KEYS.some((key) =>
+          Boolean(window[name]?.getItem(key)),
+        );
+      } catch {
+        return false;
+      }
+    },
+  );
+  if (hasStoredSession) clearStoredAuthSession("extension-state");
 };
 
 export const hydrateStoredCredentials = (source?: string) => {

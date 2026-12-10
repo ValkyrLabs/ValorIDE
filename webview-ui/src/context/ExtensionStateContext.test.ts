@@ -1,6 +1,8 @@
 import React from "react";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_AUTO_APPROVAL_SETTINGS } from "@shared/AutoApprovalSettings";
+import { getCredentialRevision } from "@shared/CredentialOrigin";
 
 vi.mock("../themes", () => ({
   setTheme: vi.fn(),
@@ -81,6 +83,71 @@ describe("hasConfiguredApiProvider", () => {
     expect(hasConfiguredApiProvider({})).toBe(false);
   }, 10_000);
 
+  it("applies approval updates in local mode without emitting a logout or invalidating credentials", async () => {
+    const { ExtensionStateContextProvider, useExtensionState } = await import(
+      "./ExtensionStateContext"
+    );
+    const { getValkyraiHost } = await import("../utils/valkyraiHost");
+    const ApprovalProbe = () => {
+      const { autoApprovalSettings } = useExtensionState();
+      return React.createElement(
+        "output",
+        { "data-testid": "approval" },
+        String(autoApprovalSettings.actions.useProcedures),
+      );
+    };
+    const postApprovalState = (version: number, useProcedures: boolean) => {
+      act(() =>
+        window.dispatchEvent(
+          new MessageEvent("message", {
+            data: {
+              type: "state",
+              state: {
+                apiConfiguration: {
+                  valkyraiHost: getValkyraiHost(),
+                  apiProvider: "openai-native",
+                },
+                isLoggedIn: false,
+                valorideMessages: [],
+                taskHistory: [],
+                autoApprovalSettings: {
+                  ...DEFAULT_AUTO_APPROVAL_SETTINGS,
+                  version,
+                  actions: {
+                    ...DEFAULT_AUTO_APPROVAL_SETTINGS.actions,
+                    useProcedures,
+                  },
+                },
+              },
+            },
+          }),
+        ),
+      );
+    };
+    const onLogout = vi.fn();
+    window.addEventListener("authSessionInvalidated", onLogout);
+    try {
+      // An anonymous preference is not a hosted session to invalidate.
+      localStorage.setItem("remember_me", "true");
+      render(
+        React.createElement(
+          ExtensionStateContextProvider,
+          null,
+          React.createElement(ApprovalProbe),
+        ),
+      );
+      const before = getCredentialRevision();
+      postApprovalState(2, true);
+      expect(screen.getByTestId("approval")).toHaveTextContent("true");
+      postApprovalState(3, false);
+      expect(screen.getByTestId("approval")).toHaveTextContent("false");
+      expect(onLogout).not.toHaveBeenCalled();
+      expect(getCredentialRevision()).toBe(before);
+    } finally {
+      window.removeEventListener("authSessionInvalidated", onLogout);
+    }
+  });
+
   it("clears authenticated context state when logout clears client auth", async () => {
     const { ExtensionStateContextProvider, useExtensionState } = await import(
       "./ExtensionStateContext"
@@ -93,11 +160,11 @@ describe("hasConfiguredApiProvider", () => {
         "output",
         { "data-testid": "auth-state" },
         JSON.stringify({
-            authenticatedUser: authenticatedUser?.id ?? null,
-            isLoggedIn,
-            jwtToken: jwtToken ?? null,
-            userInfo: userInfo?.username ?? userInfo?.id ?? null,
-          }),
+          authenticatedUser: authenticatedUser?.id ?? null,
+          isLoggedIn,
+          jwtToken: jwtToken ?? null,
+          userInfo: userInfo?.username ?? userInfo?.id ?? null,
+        }),
       );
     };
 

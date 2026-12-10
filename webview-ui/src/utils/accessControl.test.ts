@@ -5,9 +5,11 @@ import {
   clearStoredPrincipal,
   getPrincipalRoles,
   readStoredPrincipal,
+  reconcileSignedOutAuthSession,
   storeJwtToken,
   writeStoredPrincipal,
 } from "./accessControl";
+import { getValkyraiHost } from "./valkyraiHost";
 
 describe("accessControl role handling", () => {
   beforeEach(() => {
@@ -90,12 +92,12 @@ describe("auth state refresh notifications", () => {
   });
 
   it("still emits a logout event when a stored session is removed", () => {
-    storeJwtToken("stored-session", "test");
+    storeJwtToken("stored-session", "test", getValkyraiHost());
     const listener = vi.fn();
     window.addEventListener("jwt-token-updated", listener);
     try {
-      clearStoredJwtToken("extension-state");
-      clearStoredJwtToken("extension-state");
+      reconcileSignedOutAuthSession();
+      reconcileSignedOutAuthSession();
       expect(listener).toHaveBeenCalledTimes(1);
       expect(listener.mock.calls[0][0].detail).toMatchObject({
         token: null,

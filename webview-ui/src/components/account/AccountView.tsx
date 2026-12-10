@@ -339,10 +339,7 @@ const AccountView = ({
       effectiveBalance <= Number(criticalBalanceThreshold));
 
   const [loginUser] = useLoginUserMutation();
-  const handleLogin = async (
-    values: Login,
-    { setSubmitting }: FormikHelpers<Login>,
-  ) => {
+  const signInAccount = async (values: Login) => {
     try {
       const result = vscode.isAvailable()
         ? await loginThroughExtensionHost(values)
@@ -412,6 +409,15 @@ const AccountView = ({
         // ignore transport issues
       }
       throw error;
+    }
+  };
+
+  const handleLogin = async (
+    values: Login,
+    { setSubmitting }: FormikHelpers<Login>,
+  ) => {
+    try {
+      await signInAccount(values);
     } finally {
       setSubmitting(false);
     }
@@ -688,7 +694,7 @@ const AccountView = ({
           {!authed && (
             <Card>
               <Card.Body>
-                <SignupForm />
+                <SignupForm onSignIn={signInAccount} />
               </Card.Body>
               <Card.Footer>
                 <div

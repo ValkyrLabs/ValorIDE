@@ -3,6 +3,29 @@ import type { ApiStream } from "../../api/transform/stream";
 import type { ValorIDEMessage } from "../../shared/ExtensionMessage";
 
 describe("reasoning and status lifecycle", () => {
+  it("persists the complete row when more summary arrives after an answer", async () => {
+    const rows: ValorIDEMessage[] = [];
+    let saved = "";
+    const stream = new StreamingNarrative(
+      () => 123,
+      async row => { rows.push(row); },
+      async () => {},
+      async () => { saved = JSON.stringify(rows); },
+    );
+    await stream.append("First sentence.");
+    await stream.seal();
+    await stream.append("\n\nFurther details.");
+    await stream.seal();
+    stream.dispose();
+    expect(JSON.parse(saved)).toEqual([
+      expect.objectContaining({
+        say: "reasoning",
+        text: "First sentence.\n\nFurther details.",
+        partial: false,
+      }),
+    ]);
+  });
+
   it("sends the latest snapshot while the provider is still streaming, then seals a single complete row", async () => {
     jest.useFakeTimers();
     try {

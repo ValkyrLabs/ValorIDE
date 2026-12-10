@@ -6,6 +6,7 @@ import {
 import { GrayMatterClientError } from "@services/graymatter/GrayMatterClient";
 import {
   AgentContextAssembler,
+  DEFAULT_AGENT_CONTEXT_LATENCY_BUDGET_MS,
   createAgentContextSectionForTask,
 } from "./AgentContextAssembler";
 
@@ -43,6 +44,9 @@ beforeEach(() => clearCredentialOrigins());
 afterEach(() => clearCredentialOrigins());
 
 describe("AgentContextAssembler", () => {
+  it("allows a bounded five-second cold retrieval instead of failing at 1.5 seconds", () => {
+    expect(DEFAULT_AGENT_CONTEXT_LATENCY_BUDGET_MS).toBe(5_000);
+  });
   it("uses flat Lite compiler excerpts and their explicit correlation reference", async () => {
     const receiptId = "ca944002-b655-4f31-adcc-886fcd6e085c";
     const listMemory = jest.fn();

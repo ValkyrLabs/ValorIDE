@@ -10,8 +10,12 @@ export default defineConfig({
     maxWorkers: 2,
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
+    // These UI dependencies are installed at the extension root. Transform them
+    // so their hooks use the same React instance as the webview test renderer.
+    server: { deps: { inline: ["formik", "react-bootstrap"] } },
   },
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: [
       {
         find: "@valkyrai/openapi-designer",

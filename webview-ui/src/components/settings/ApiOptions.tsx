@@ -2638,14 +2638,26 @@ export const ModelInfoView = ({
       </span>
     ),
     inputPriceElement, // Add the generated input price block
-    modelInfo.supportsPromptCache && modelInfo.cacheWritesPrice && (
+    modelInfo.supportsPromptCache && modelInfo.cacheWritesPriceTiers ? (
+      <Fragment key="cacheWritesPriceTiers">
+        <span style={{ fontWeight: 500 }}>Cache writes price (based on input tokens):</span>
+        <br />
+        {formatTiers(modelInfo.cacheWritesPriceTiers)}
+      </Fragment>
+    ) : modelInfo.supportsPromptCache && modelInfo.cacheWritesPrice && (
       <span key="cacheWritesPrice">
         <span style={{ fontWeight: 500 }}>Cache writes price:</span>{" "}
         {formatPrice(modelInfo.cacheWritesPrice || 0)}
         /million tokens
       </span>
     ),
-    modelInfo.supportsPromptCache && modelInfo.cacheReadsPrice && (
+    modelInfo.supportsPromptCache && modelInfo.cacheReadsPriceTiers ? (
+      <Fragment key="cacheReadsPriceTiers">
+        <span style={{ fontWeight: 500 }}>Cache reads price (based on input tokens):</span>
+        <br />
+        {formatTiers(modelInfo.cacheReadsPriceTiers)}
+      </Fragment>
+    ) : modelInfo.supportsPromptCache && modelInfo.cacheReadsPrice && (
       <span key="cacheReadsPrice">
         <span style={{ fontWeight: 500 }}>Cache reads price:</span>{" "}
         {formatPrice(modelInfo.cacheReadsPrice || 0)}/million tokens

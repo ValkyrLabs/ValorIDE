@@ -194,6 +194,12 @@ export class OpenAiNativeHandler implements ApiHandler {
     isOAuth: boolean,
   ): ApiStream {
     const model = this.getModel();
+    if (
+      (model.id === "gpt-6.2-sol" || model.id === "gpt-6.2-astra") &&
+      this.options.reasoningEffort === "none"
+    ) {
+      throw new Error(`${model.id} does not support reasoning effort "none".`);
+    }
     const summaries = new OpenAiSummaryStream();
     const stream = await client.responses.create({
       model: model.id,
@@ -296,6 +302,8 @@ export class OpenAiNativeHandler implements ApiHandler {
     }
 
     switch (model.id) {
+      case "gpt-6.2-sol":
+      case "gpt-6.2-astra":
       case "gpt-6.1-sol":
       case "gpt-6-astra":
       case "gpt-6-luna":

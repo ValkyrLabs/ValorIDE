@@ -2773,7 +2773,7 @@ export class Task {
       if (retrievalBudgetMs <= 0) {
         void reportGrayMatterAccess({
           message:
-            "GrayMatter exceeded its 1.5 second task-start budget; continuing without memory context.",
+            "GrayMatter exceeded its task-start time budget; continuing without memory context.",
           status: "unavailable",
         });
         return undefined;

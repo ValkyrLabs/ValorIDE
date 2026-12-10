@@ -80,6 +80,28 @@ body.valoride-calm .modal :is(h1,h2,h3,h4,h5,h6,p,label,button) {
   transform: none !important;
   box-shadow: none !important;
 }
+.valoride-app .history-preview-card {
+  border-color: var(--valoride-line) !important;
+}
+.valoride-app .history-preview-card :is(.card-header,.card-body) {
+  background: transparent !important;
+  color: var(--valoride-foreground);
+}
+.valoride-app .history-preview-card .task-text,
+.valoride-app .history-preview-card .timestamp {
+  color: var(--valoride-foreground);
+}
+.valoride-app .history-preview-card:focus-visible {
+  outline: 2px solid var(--valoride-focus);
+  outline-offset: 2px;
+}
+.valoride-app .history-preview-card:active {
+  background: var(--vscode-list-activeSelectionBackground, var(--valoride-surface-hover)) !important;
+  color: var(--vscode-list-activeSelectionForeground, var(--valoride-foreground));
+}
+.valoride-app .history-preview-card:active :is(.card-header,.card-body,.task-text,.timestamp,.history-preview-token-row,.history-preview-meta-row) {
+  color: inherit;
+}
 .valoride-app :is(.card-header,.card-footer,.build-mode__panel h2) {
   border: 0 !important;
 }
@@ -276,7 +298,30 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
 .valoride-app .application-description { margin-top: 6px; line-height: 1.5; font-size: 1em; }
 .valoride-app .application-name { font-size: 1.08em; }
 .valoride-app .applications-section-list { gap: 6px; }
-.valoride-app .application-buttons { gap: 4px; }
+.valoride-app .application-buttons {
+  gap: 6px;
+  /* Some VS Code themes make secondary buttons transparent. Keep these actions filled. */
+  --application-action-fill: color-mix(in srgb, var(--valoride-surface) 88%, var(--valoride-foreground));
+  --application-action-border: var(--vscode-contrastBorder, color-mix(in srgb, var(--valoride-foreground) 62%, var(--valoride-background)));
+}
+.valoride-app .application-buttons > vscode-button {
+  border-radius: var(--valoride-control-radius);
+}
+.valoride-app .application-buttons > vscode-button::part(control) {
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-contrastBorder, transparent);
+}
+.valoride-app .application-buttons > vscode-button[appearance="secondary"] {
+  background: var(--application-action-fill);
+  color: var(--valoride-foreground);
+}
+.valoride-app .application-buttons > vscode-button[appearance="secondary"]::part(control) {
+  border-color: var(--application-action-border);
+}
+.valoride-app .application-buttons > vscode-button[appearance="secondary"]:not([disabled]):hover:not(:active) {
+  background: color-mix(in srgb, var(--application-action-fill) 89%, var(--valoride-foreground));
+}
 @container (max-width: 460px) {
   .valoride-app .application-card-content.application-card-with-actions { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .valoride-app .application-buttons {
@@ -292,10 +337,26 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
 .valoride-auth-form { display: grid; gap: 12px; }
 .valoride-auth-form .nice-form-control { display: grid; gap: 4px; }
 .valoride-app .valoride-auth-form .form-control { border: 1px solid var(--valoride-line) !important; border-radius: var(--valoride-control-radius); }
-.valoride-chat-welcome { padding: clamp(20px, 5vw, 36px) 18px; max-width: 42em; }
+.valoride-chat-welcome-content {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 10px;
+}
+.valoride-chat-welcome {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  max-width: 42em;
+  padding: clamp(20px, 5vw, 36px) 18px;
+  width: 100%;
+}
+.valoride-chat-welcome--empty { align-self: center; margin-block: auto; text-align: center; }
+.valoride-chat-welcome--empty p { margin-inline: auto; }
 .valoride-chat-welcome .valoride-wordmark { display: inline-block; width: min(100%, 180px); }
 .valoride-chat-welcome .valoride-wordmark img { display: block; width: 100%; height: auto; }
-html[data-bs-theme="light"] .valoride-chat-welcome .valoride-wordmark img { filter: brightness(0); }
+body:is(.vscode-light,.vscode-high-contrast-light,[data-vscode-theme-kind$="-light"]) .valoride-chat-welcome .valoride-wordmark img { filter: brightness(0); }
 .valoride-chat-welcome h2 { margin: 14px 0 4px; font-size: clamp(18px, 1.5em, 24px); }
 .valoride-chat-welcome p,.valoride-empty-state p { margin: 0 0 10px; max-width: 44ch; color: var(--valoride-muted); }
 .valoride-history-preview { padding: 0 18px 18px; flex-shrink: 0; }

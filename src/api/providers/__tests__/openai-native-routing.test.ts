@@ -98,6 +98,8 @@ describe("OpenAI native credential transport", () => {
   });
 
   it.each([
+    "gpt-6.2-sol",
+    "gpt-6.2-astra",
     "gpt-6.1-sol",
     "gpt-6-astra",
     "gpt-6-luna",
@@ -143,6 +145,28 @@ describe("OpenAI native credential transport", () => {
           }),
         ]),
       );
+    },
+  );
+
+  it.each(["gpt-6.2-sol", "gpt-6.2-astra"])(
+    "routes %s to Platform Responses using the exact model ID",
+    async (model) => {
+      mockAuth.mockResolvedValue({ mode: "api-key", token: "sk-fixture" });
+      await collect(new OpenAiNativeHandler({ apiModelId: model }));
+      expect(request().url).toBe("https://api.openai.com/v1/responses");
+      expect(request().body).toMatchObject({
+        model, reasoning: { effort: "medium", summary: "detailed" },
+      });
+    },
+  );
+
+  it.each(["gpt-6.2-sol", "gpt-6.2-astra"])(
+    "rejects unsupported none reasoning effort for %s",
+    async (model) => {
+      await expect(
+        collect(new OpenAiNativeHandler({ apiModelId: model, reasoningEffort: "none" })),
+      ).rejects.toThrow('does not support reasoning effort "none"');
+      expect(mockFetch).not.toHaveBeenCalled();
     },
   );
 

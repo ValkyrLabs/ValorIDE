@@ -21,6 +21,7 @@ const reference = (value: unknown): value is string => typeof value === "string"
 type NativeAppGenerationRequest = AppGenerationRequest & { mcpPublicationMode?: McpPublicationMode };
 type Recovery = { idempotencyKey: string; requestRef?: string; tenantId?: string; accountId?: string; mcpPublicationMode?: McpPublicationMode; expectedSpecId?: string };
 const pending = new Map<string, Recovery>();
+const ADMISSION_RETRY_DELAYS_MS = [500, 1500];
 const RECOVERY_POLL_MS = 2000;
 const RECOVERY_WINDOW_MS = 45 * 60_000;
 
@@ -196,8 +197,23 @@ export async function generateCanonicalArchive(options: Options): Promise<{ arch
     }
     await assertCurrent(); return data;
   };
+  // Only pre-run reads and request creation with its persisted idempotency key may retry here.
+  // A run POST with an ambiguous response must be reconciled against the existing receipt.
+  const admissionJson = async <T>(url: string, method = "GET", body?: Partial<NativeAppGenerationRequest>): Promise<T> => {
+    for (const delay of ADMISSION_RETRY_DELAYS_MS) {
+      try {
+        return await json<T>(url, method, body);
+      } catch (error) {
+        if (!(error instanceof CanonicalRequestError) || !interrupted(error)
+          || (method !== "GET" && typeof error.status !== "number")) throw error;
+        await options.onProgress?.("Waiting for the generation service to reconnect…");
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+    return json<T>(url, method, body);
+  };
   // The authenticated principal is stable across token refreshes. Tokens never enter the recovery journal.
-  const session = await json<{ authenticated?: boolean; authenticatedPrincipalObject?: Pick<Principal, "id"> }>("/auth/me");
+  const session = await admissionJson<{ authenticated?: boolean; authenticatedPrincipalObject?: Pick<Principal, "id"> }>("/auth/me");
   const principalId = session?.authenticatedPrincipalObject?.id;
   if (session?.authenticated !== true || !uuid.test(principalId || "")) throw new Error("Sign in to an authorized account with a verified principal before generating or resuming this application.");
   const key = hash(JSON.stringify([backend, workspaceRoot, applicationId.toLowerCase(), applicationVersion || "", principalId!.toLowerCase()]));
@@ -233,8 +249,8 @@ export async function generateCanonicalArchive(options: Options): Promise<{ arch
   if (recovery.requestRef) await options.onProgress?.("Resuming the previous generation. Generate again after this download finishes to include later Blueprint edits.");
   const resuming = Boolean(recovery.requestRef);
   let request = resuming
-    ? await json<NativeAppGenerationRequest>(`/app_generation_ops/requests/${encodeURIComponent(recovery.requestRef!)}`)
-    : await json<NativeAppGenerationRequest>("/app_generation_ops/requests", "POST", { applicationId, idempotencyKey: recovery.idempotencyKey,
+    ? await admissionJson<NativeAppGenerationRequest>(`/app_generation_ops/requests/${encodeURIComponent(recovery.requestRef!)}`)
+    : await admissionJson<NativeAppGenerationRequest>("/app_generation_ops/requests", "POST", { applicationId, idempotencyKey: recovery.idempotencyKey,
       ...(recovery.expectedSpecId ? {clarifyingQuestionsJson: JSON.stringify({expectedOpenApiSpecId:recovery.expectedSpecId})} : {}),
       ...(mode === "suppress" ? { mcpPublicationMode: mode } : {}) });
   validateRequest(request, applicationId, mode, recovery, resuming);
@@ -243,7 +259,7 @@ export async function generateCanonicalArchive(options: Options): Promise<{ arch
   await save();
   if ((mode === "suppress" || recovery.expectedSpecId) && !resuming) {
     // An echoed create body is insufficient: require the persisted request before execution.
-    const recorded = await json<NativeAppGenerationRequest>(`/app_generation_ops/requests/${encodeURIComponent(request.requestRef)}`);
+    const recorded = await admissionJson<NativeAppGenerationRequest>(`/app_generation_ops/requests/${encodeURIComponent(request.requestRef)}`);
     validateRequest(recorded, applicationId, mode, recovery);
     request = recorded;
   }

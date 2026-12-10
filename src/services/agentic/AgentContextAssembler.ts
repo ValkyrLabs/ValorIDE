@@ -134,7 +134,7 @@ export interface CreateAgentContextSectionForTaskOptions
 
 const DEFAULT_MAX_ENTRIES = 8;
 const DEFAULT_MAX_ENTRY_CHARS = 700;
-export const DEFAULT_AGENT_CONTEXT_LATENCY_BUDGET_MS = 1_500;
+export const DEFAULT_AGENT_CONTEXT_LATENCY_BUDGET_MS = 5_000;
 const GRAYMATTER_INVARIANT_QUERY_CONTEXT = [
   "Required preflight memory: invariants, rules, instructions, decisions, methodology, preferences, prior session context, business truth, and organizational truth.",
   "Named platform anchors: ValkyrAI, ThorAPI, AspectJ, RBAC, ACL, api-0, ValorIDE, GrayMatter.",

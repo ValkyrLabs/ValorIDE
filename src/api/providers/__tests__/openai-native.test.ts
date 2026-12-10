@@ -1,9 +1,25 @@
 import {
   extractOpenAiResponsesReasoningText,
+  OpenAiSummaryStream,
   takeOpenAiResponsesEventsThroughCompletion,
 } from "../openai-native-events";
 
 describe("OpenAI native Responses reasoning summaries", () => {
+  it("reconciles item IDs with output indexes and ignores replayed sequenced events", () => {
+    const stream = new OpenAiSummaryStream();
+    const events = [
+      { type: "response.reasoning_summary_text.delta", output_index: 0, summary_index: 0, delta: "First", sequence_number: 1 },
+      { type: "response.reasoning_summary_text.delta", output_index: 0, summary_index: 0, delta: "First", sequence_number: 1 },
+      { type: "response.reasoning_summary_text.delta", item_id: "rs-1", output_index: 0, summary_index: 0, delta: " sentence.", sequence_number: 2 },
+      { type: "response.reasoning_summary_text.done", item_id: "rs-1", summary_index: 0, text: "First sentence. More detail." },
+      { type: "response.reasoning_summary_part.done", output_index: 0, summary_index: 1, part: { type: "summary_text", text: "Second part." } },
+      { type: "response.completed", response: { output: [{ id: "rs-1", type: "reasoning", summary: [{ type: "summary_text", text: "First sentence. More detail." }, { type: "summary_text", text: "Second part." }] }] } },
+    ];
+    expect(events.map(event => stream.consume(event)).join("")).toBe(
+      "First sentence. More detail.\n\nSecond part.",
+    );
+  });
+
   it("extracts streamed reasoning summary text deltas", () => {
     expect(
       extractOpenAiResponsesReasoningText({

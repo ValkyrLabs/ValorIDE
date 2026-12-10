@@ -1,5 +1,6 @@
 import { normalizeValkyraiHost } from "@utils/serverValkyraiHost";
 import { createHash } from "node:crypto";
+import { withGrayMatterReadRetry } from "./GrayMatterReadRetry";
 import type {
   GrayMatterCapabilities,
   GrayMatterControlSurface,
@@ -838,14 +839,14 @@ export class GrayMatterClient {
     applyHeaderRecord(headers, buildTenantHeaders(tenantContext));
 
     try {
-      const response = await this.api.request<T>({
-        timeoutMs: this.options.requestTimeoutMs,
+      const response = await withGrayMatterReadRetry((timeoutMs) => this.api.request<T>({
+        timeoutMs,
         body: init.body,
         ...(verification?.explicitRead ? { maxResponseBytes: 256 * 1024 } : {}),
         headers,
         method: init.method,
         url: `${this.baseUrl}${path}`,
-      });
+      }), this.options.requestTimeoutMs, init.method);
       if (verification && !verification.statuses.includes(response.status)) {
         if (verification.explicitRead) throw new GrayMatterClientError("The requested memory is unavailable.", "unavailable");
         throw new GrayMatterMemoryWriteUnverifiedError();

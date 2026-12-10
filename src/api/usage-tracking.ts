@@ -104,6 +104,8 @@ export function getModelPricing(
     Record<string, { inputCost: number; outputCost: number }>
   > = {
     openai: {
+      "gpt-6.2-sol": { inputCost: 0.000002, outputCost: 0.00001 },
+      "gpt-6.2-astra": { inputCost: 0.000008, outputCost: 0.00004 },
       "gpt-6.1-sol": { inputCost: 0.000002, outputCost: 0.00001 },
       "gpt-6-astra": { inputCost: 0.00001, outputCost: 0.00005 },
       "gpt-6-luna": { inputCost: 0.0000001, outputCost: 0.0000005 },

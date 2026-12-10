@@ -5,10 +5,14 @@ import { formatLargeNumber } from "@thorapi/utils/format";
 import { FaDollarSign, FaHistory } from "react-icons/fa";
 import CoolButton from "../CoolButton";
 import { Card } from "react-bootstrap";
+import type { HistoryItem } from "@shared/HistoryItem";
 
 type HistoryPreviewProps = {
   showHistoryView: () => void;
 };
+
+export const canPreviewHistoryItem = ({ id, ts, task }: HistoryItem): boolean =>
+  Boolean(id && ts && task);
 
 const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
   const { taskHistory } = useExtensionState();
@@ -64,13 +68,22 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
       <h2 id="chat-history-title">Chat History</h2>
       <div>
         {taskHistory
-          .filter((item) => item.id && item.ts && item.task)
+          .filter(canPreviewHistoryItem)
           .slice(0, 3)
           .map((item) => (
             <Card
               className="history-preview-item history-preview-card"
               key={item.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Open task: ${item.task}`}
               onClick={() => handleHistorySelect(item.id)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  handleHistorySelect(item.id);
+                }
+              }}
             >
               <Card.Header>
                 <span className="timestamp">{formatDate(item.ts)}</span>
@@ -99,7 +112,7 @@ const HistoryPreview = ({ showHistoryView }: HistoryPreviewProps) => {
           ))}
         <div
           style={{
-            marginTop: "5em",
+            marginTop: "8px",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

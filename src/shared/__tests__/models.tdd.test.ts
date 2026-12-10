@@ -48,6 +48,8 @@ describe("model catalog defaults", () => {
   it("exposes the current OpenAI native GPT-6 family", () => {
     expect(openAiNativeDefaultModelId).toBe("gpt-6.1-sol");
     expect(Object.keys(openAiNativeModels)).toEqual([
+      "gpt-6.2-sol",
+      "gpt-6.2-astra",
       "gpt-6.1-sol",
       "gpt-6-astra",
       "gpt-6-luna",
@@ -59,6 +61,14 @@ describe("model catalog defaults", () => {
       "gpt-5.4-mini",
       "gpt-5.4-nano",
     ]);
+    expect(openAiNativeModels["gpt-6.2-sol"]).toMatchObject({
+      contextWindow: 1_050_000, maxTokens: 128_000,
+      inputPrice: 2, outputPrice: 10, cacheWritesPrice: 2.5, cacheReadsPrice: 0.1,
+    });
+    expect(openAiNativeModels["gpt-6.2-astra"]).toMatchObject({
+      contextWindow: 1_050_000, maxTokens: 128_000,
+      inputPrice: 8, outputPrice: 40, cacheWritesPrice: 10, cacheReadsPrice: 0.4,
+    });
     expect(openAiNativeModels["gpt-6.1-sol"]?.contextWindow).toBe(1_050_000);
     expect(openAiNativeModels["gpt-6.1-sol"]?.inputPrice).toBe(2);
     expect(openAiNativeModels["gpt-6.1-sol"]?.outputPrice).toBe(10);

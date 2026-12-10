@@ -2,12 +2,12 @@
 
 ## Overview
 
-`LoadingSpinner` is a lightweight activity indicator with Valkyr's neon chrome. It injects its own keyframes once per document and scales smoothly for compact or immersive layouts.
+`LoadingSpinner` is a lightweight activity indicator. The ring keeps its circular shape in narrow flex layouts and the caption can wrap.
 
 ## Key Props
 
 - `label?: string` - Optional caption rendered next to the spinner, defaults to `"Loading..."`.
-- `size?: number` - Diameter in pixels; adjusts border width automatically.
+- `size?: number | "sm" | "md" | "lg"` - Diameter in pixels or a named preset.
 - Inherits standard `div` attributes via `React.HTMLAttributes<HTMLDivElement>` for alignment tweaks.
 
 ## Usage
@@ -20,6 +20,5 @@ import LoadingSpinner from "@valkyr/component-library/LoadingSpinner";
 
 ## QA Notes
 
-- Injects the `vl-spin` keyframes only once; safe to render multiple instances.
-- Uses pure CSS animation so it remains performant without additional dependencies.
+- Uses CSS animation, with a static ring when reduced motion is preferred.
 - Honors `style` overrides for flex alignment within custom containers.

@@ -1,0 +1,15 @@
+.valoride-loading-ring {
+  animation: valoride-loading-spin 0.8s linear infinite;
+}
+
+@keyframes valoride-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .valoride-loading-ring {
+    animation: none;
+  }
+}

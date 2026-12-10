@@ -1,33 +1,23 @@
-import {
-  ErrorMessage,
-  Field,
-  Formik,
-  FormikHelpers,
-  FormikValues,
-} from "formik";
-import React from "react";
-import { Form as BSForm, Col, Nav, Row } from "react-bootstrap";
+import { ErrorMessage, Field, Formik, type FormikHelpers } from "formik";
+import React, { useEffect, useRef, useState } from "react";
+import { Form as BSForm, Col, Row } from "react-bootstrap";
 import LoadingSpinner from "@valkyr/component-library/LoadingSpinner";
 import { FaCheckCircle } from "react-icons/fa";
 import { FiUserCheck } from "react-icons/fi";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import * as Yup from "yup";
 
 import { useAddPrincipalMutation } from "../../redux/services/PrincipalService";
 
-import { Login, Principal } from "@thorapi/model";
 import { getValkyraiHost } from "@thorapi/utils/valkyraiHost";
+import { vscode } from "@thorapi/utils/vscode";
 import {
   credentialOrigin,
   getCredentialRevision,
 } from "@shared/CredentialOrigin";
 import CoolButton from "@valkyr/component-library/CoolButton";
 import "./index.css";
-import ErrorModal from "../ErrorModal";
-import {
-  storeJwtToken,
-  writeStoredPrincipal,
-} from "@thorapi/utils/accessControl";
+import { loginThroughExtensionHost } from "../account/extensionLogin";
 import {
   PASSWORD_POLICY_DESCRIPTION,
   buildPasswordValidation,
@@ -44,7 +34,7 @@ const validationSchema = Yup.object().shape({
     .required("Last Name is required"),
   username: Yup.string()
     .min(5, "User Name must be minimum 5 characters")
-    .max(20, "Name must not be more than 100 characters")
+    .max(20, "User Name must not be more than 20 characters")
     .required("User Name is required"),
   email: Yup.string()
     .email("Please enter a valid email address")
@@ -55,94 +45,133 @@ const validationSchema = Yup.object().shape({
   password: buildPasswordValidation(),
 });
 
-const Form: React.FC = () => {
-  const [addPrincipal, addPrincipalResult] = useAddPrincipalMutation();
-  const navigate = useNavigate();
+const initialValues = {
+  firstName: "",
+  lastName: "",
+  username: "",
+  email: "",
+  password: "",
+  acceptedTos: false,
+};
 
-  // If we got an error, and the mutation is in "rejected" status,
-  // principalExists is basically a quick way to check an error was thrown
-  const principalExists =
-    (addPrincipalResult.error as any)?.status === 400 &&
-    addPrincipalResult.status === "rejected";
+type SignupValues = typeof initialValues;
+type SignupPhase =
+  | "form"
+  | "signing-in"
+  | "signed-in"
+  | "sign-in-required"
+  | "backend-changed";
+type SignupFormProps = {
+  onSignIn?: (credentials: {
+    username: string;
+    password: string;
+  }) => Promise<void>;
+};
 
-  // alert(JSON.stringify(addPrincipalResult));
-  const signupSuccess = addPrincipalResult.status === "fulfilled";
+const signupResultMessages = {
+  "signed-in": "Your account was created and you’re signed in.",
+  "backend-changed":
+    "Your account was created. Sign in at the backend where you registered.",
+  "sign-in-required":
+    "Your account was created, but automatic sign-in didn’t complete. Sign in with the credentials you just created.",
+};
 
-  let existingPrincipalName = null;
-  if (principalExists) {
-    // This means the server rejected the request
-    // so store the attempted username in a local variable
-    existingPrincipalName = addPrincipalResult.originalArgs.username;
-  }
+const signupFailureMessage = (error: unknown): string => {
+  const response = error as
+    | { status?: unknown; originalStatus?: unknown }
+    | undefined;
+  const status = response?.originalStatus ?? response?.status;
+  if (status === 409)
+    return "That username or email is already in use. Try a different one or sign in.";
+  if (status === 400)
+    return "The backend did not accept the signup details. Check your entries and try again.";
+  return "ValorIDE could not create your account. Check the selected backend and try again.";
+};
 
-  const initialValues: Login = {
-    username: "",
-    password: "",
-  };
+const Form: React.FC<SignupFormProps> = ({ onSignIn }) => {
+  const [addPrincipal, { reset: resetRegistration }] =
+    useAddPrincipalMutation();
+  const [phase, setPhase] = useState<SignupPhase>("form");
+  const pending = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const handleSubmit = async (
-    values: FormikValues,
-    { setSubmitting }: FormikHelpers<Principal>,
+    values: SignupValues,
+    { setStatus }: FormikHelpers<SignupValues>,
   ) => {
-    setSubmitting(true);
+    if (pending.current || phase !== "form") return;
+    pending.current = true;
+    setStatus(undefined);
+    const destination = getValkyraiHost();
+    const revision = getCredentialRevision();
 
     try {
-      const origin = credentialOrigin(getValkyraiHost());
-      const revision = getCredentialRevision();
-      // Attempt to create the Principal
-      const response = await addPrincipal(values).unwrap();
-      if (revision !== getCredentialRevision())
-        throw new Error(
-          "The session or backend changed. Sign in at the selected destination.",
-        );
-
-      // If the response contains auth, persist it for downstream flows
-      const respAny: any = response as any;
-      if (respAny?.token) {
-        storeJwtToken(respAny.token, "signup-form", origin);
+      try {
+        credentialOrigin(destination);
+        await addPrincipal(values).unwrap();
+      } catch (error) {
+        if (mounted.current) setStatus(signupFailureMessage(error));
+        return;
       }
 
-      if (respAny?.authenticatedPrincipal) {
-        let principalPayload = respAny.authenticatedPrincipal;
-        if (typeof principalPayload === "string") {
-          try {
-            principalPayload = JSON.parse(principalPayload);
-          } catch {
-            principalPayload = undefined;
-          }
-        }
-        if (principalPayload) {
-          writeStoredPrincipal(principalPayload as any);
-        }
+      if (!mounted.current) return;
+      // Registration is complete; do not persist registration payload credentials.
+      resetRegistration();
+      if (
+        destination !== getValkyraiHost() ||
+        revision !== getCredentialRevision()
+      ) {
+        setPhase("backend-changed");
+        return;
       }
 
-      // Navigate to Sign In
-      navigate("/login");
-    } catch (error) {
-      // We can do additional error handling here if needed
-      console.error("Error during signup:", error);
+      setPhase("signing-in");
+      const credentials = {
+        username: values.username,
+        password: values.password,
+      };
+      try {
+        if (onSignIn) {
+          await onSignIn(credentials);
+        } else if (vscode.isAvailable()) {
+          await loginThroughExtensionHost(credentials);
+        } else {
+          setPhase("sign-in-required");
+          return;
+        }
+        if (mounted.current) setPhase("signed-in");
+      } catch {
+        if (mounted.current) setPhase("sign-in-required");
+      }
     } finally {
-      setSubmitting(false);
+      pending.current = false;
     }
   };
 
   return (
     <div>
-      {signupSuccess && (
-        <div className="success">
-          <h1>Success!</h1>
-          <p>
-            Your account has been created. Please check your email for a
-            verification link.
-          </p>
-          <Link to="/login">Click here to Sign In</Link>
-          <br />
-          <br />
-          <br />
+      {phase === "signing-in" && (
+        <LoadingSpinner
+          size="sm"
+          label="Account created. Signing you in…"
+          role="status"
+        />
+      )}
+      {phase !== "form" && phase !== "signing-in" && (
+        <div role={phase === "signed-in" ? "status" : "alert"}>
+          <p>{signupResultMessages[phase]}</p>
+          {!onSignIn && phase !== "signed-in" && (
+            <Link to="/login">Sign in</Link>
+          )}
         </div>
       )}
-
-      {!signupSuccess && (
+      {phase === "form" && (
         <Formik
           validateOnBlur={true}
           initialValues={initialValues}
@@ -153,38 +182,16 @@ const Form: React.FC = () => {
           {({
             isSubmitting,
             errors,
-            values,
             setFieldValue,
-            resetForm,
             touched,
             setFieldTouched,
             handleSubmit,
             isValid,
+            status,
           }) => {
-            // If the RTK call was rejected with a 400 error, we can set the username field error
-            if (principalExists) {
-              //  alert(addPrincipalResult.error)
-              // Double-check if user attempted the same username
-              if (existingPrincipalName === values.username) {
-                // Check if there's a 400 error from our server
-                const maybeError: any = addPrincipalResult.error;
-                const isBadRequest = maybeError?.originalStatus === 400;
-
-                if (isBadRequest) {
-                  // We'll assume the server included something in `maybeError.data`.
-                  // If not, we can just provide a fallback message.
-                  errors.username =
-                    maybeError.data || "Username is invalid or already taken.";
-                }
-              } else {
-                // If the user changed the username, let's free them to submit again
-                isSubmitting = false;
-                isValid = true;
-              }
-            }
-
             return (
               <form onSubmit={handleSubmit} className="form">
+                {status && <p role="alert">{status}</p>}
                 <Row>
                   <Col md={12}>
                     <label htmlFor="firstName" className="nice-form-control">
@@ -197,7 +204,9 @@ const Form: React.FC = () => {
                         )}
                       </b>
                       <Field
+                        id="firstName"
                         name="firstName"
+                        autoComplete="given-name"
                         type="text"
                         className={
                           errors.firstName
@@ -225,7 +234,9 @@ const Form: React.FC = () => {
                         )}
                       </b>
                       <Field
+                        id="lastName"
                         name="lastName"
+                        autoComplete="family-name"
                         type="text"
                         className={
                           errors.lastName
@@ -243,19 +254,6 @@ const Form: React.FC = () => {
                 </Row>
                 <Row>
                   <Col md={12}>
-                    {/* If we know this username was rejected by the server, show an explicit message */}
-                    {existingPrincipalName === values.username &&
-                      principalExists && (
-                        <ErrorModal
-                          variant="inline"
-                          severity="warning"
-                          title="Username Unavailable"
-                          errorMessage={`"${addPrincipalResult?.originalArgs?.username}" is unavailable. Try another.`}
-                          callback={() => {
-                            /* user can edit field to dismiss */
-                          }}
-                        />
-                      )}
                     <label htmlFor="username" className="nice-form-control">
                       <b>
                         User Name:
@@ -266,7 +264,9 @@ const Form: React.FC = () => {
                         )}
                       </b>
                       <Field
+                        id="username"
                         name="username"
+                        autoComplete="username"
                         type="text"
                         className={
                           errors.username
@@ -294,8 +294,10 @@ const Form: React.FC = () => {
                         )}
                       </b>
                       <Field
+                        id="email"
                         name="email"
-                        type="text"
+                        type="email"
+                        autoComplete="email"
                         className={
                           errors.email
                             ? "form-control field-error"
@@ -322,8 +324,10 @@ const Form: React.FC = () => {
                         )}
                       </b>
                       <Field
+                        id="password"
                         name="password"
                         type="password"
+                        autoComplete="new-password"
                         className={
                           errors.password
                             ? "form-control field-error"
@@ -351,12 +355,14 @@ const Form: React.FC = () => {
                       )}
                       I have read and agree to the
                       <b>
-                        <Nav.Link
+                        <a
+                          className="nav-link"
                           href="https://valkyrlabs.com/v1/docs/Legal/tos"
                           target="_blank"
+                          rel="noopener noreferrer"
                         >
                           &nbsp;Terms of Service (Click here to read TOS)
-                        </Nav.Link>
+                        </a>
                       </b>
                       <h1>
                         <BSForm.Check
@@ -393,18 +399,26 @@ const Form: React.FC = () => {
                             : "success"
                           : "warning"
                       }
+                      disabled={isSubmitting}
                       type="submit"
-                      onClick={() => {}}
                     >
-                      {isSubmitting && (
-                        <LoadingSpinner size={18} style={{ marginRight: 8 }} />
+                      {isSubmitting ? (
+                        "Registering…"
+                      ) : (
+                        <>
+                          <FiUserCheck aria-hidden="true" size={16} /> Register
+                          Account
+                        </>
                       )}
-                      <FiUserCheck size={30} /> Register Account
                     </CoolButton>
                   </Col>
                 </Row>
                 {isSubmitting && (
-                  <LoadingSpinner label="Creating your account..." />
+                  <LoadingSpinner
+                    size="sm"
+                    label="Creating your account…"
+                    role="status"
+                  />
                 )}
               </form>
             );

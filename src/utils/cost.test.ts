@@ -1,6 +1,7 @@
 import "should";
+import { it } from "@jest/globals";
 import { calculateApiCostAnthropic, calculateApiCostOpenAI } from "@utils/cost";
-import { ModelInfo } from "@shared/api";
+import { ModelInfo, openAiNativeModels } from "@shared/api";
 import { normalizeOpenAiUsageChunk } from "@api/transform/openai-usage";
 
 describe("Cost Utilities", () => {
@@ -65,6 +66,17 @@ describe("Cost Utilities", () => {
   });
 
   describe("calculateApiCostOpenAI", () => {
+    it.each([
+      ["gpt-6.2-sol", 2, 10, 0.1, 4, 15, 0.2],
+      ["gpt-6.2-astra", 8, 40, 0.4, 16, 60, 0.8],
+    ] as const)("prices %s at the 272K boundary using total input including cached tokens", (id, input, output, cached, longInput, longOutput, longCached) => {
+      const info = openAiNativeModels[id];
+      expect(calculateApiCostOpenAI(info, 272_000, 1000, 0, 1000))
+        .toBeCloseTo((271_000 * input + 1000 * cached + 1000 * output) / 1_000_000);
+      expect(calculateApiCostOpenAI(info, 272_001, 1000, 0, 1000))
+        .toBeCloseTo((271_001 * longInput + 1000 * longCached + 1000 * longOutput) / 1_000_000);
+    });
+
     it("should calculate basic input/output costs", () => {
       const modelInfo: ModelInfo = {
         supportsPromptCache: false,

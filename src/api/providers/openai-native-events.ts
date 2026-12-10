@@ -25,7 +25,29 @@ export async function* takeOpenAiResponsesEventsThroughCompletion<T>(
  * several boundaries. Deduplicate snapshots by item/part identity, never token value. */
 export class OpenAiSummaryStream {
   private readonly parts = new Map<string, string>();
+  private readonly itemIds = new Map<number, string>();
+  private readonly seenSequences = new Set<number>();
   private lastKey?: string;
+
+  private key(id: unknown, index: unknown, part: unknown): string {
+    if (typeof id === "string" && typeof index === "number" && this.itemIds.get(index) !== id) {
+      this.itemIds.set(index, id);
+      for (const [oldKey, text] of this.parts) {
+        const [item, summaryIndex] = JSON.parse(oldKey) as [unknown, unknown];
+        if (item !== index) continue;
+        const newKey = JSON.stringify([id, summaryIndex]);
+        if (!this.parts.has(newKey)) this.parts.set(newKey, text);
+        this.parts.delete(oldKey);
+        if (this.lastKey === oldKey) this.lastKey = newKey;
+      }
+    }
+    const item = typeof id === "string"
+      ? id
+      : typeof index === "number"
+        ? this.itemIds.get(index) ?? index
+        : 0;
+    return JSON.stringify([item, part ?? 0]);
+  }
 
   private accept(key: string, text: unknown, delta: boolean): string {
     if (typeof text !== "string" || !text) return "";
@@ -54,7 +76,7 @@ export class OpenAiSummaryStream {
       .map((p, i) =>
         isRecord(p) && p.type === "summary_text"
           ? this.accept(
-              JSON.stringify([item.id ?? index ?? 0, i]),
+              this.key(item.id, index, i),
               p.text,
               false,
             )
@@ -65,10 +87,11 @@ export class OpenAiSummaryStream {
 
   consume(event: unknown): string {
     if (!isRecord(event)) return "";
-    const key = JSON.stringify([
-      event.item_id ?? event.output_index ?? 0,
-      event.summary_index ?? 0,
-    ]);
+    if (typeof event.sequence_number === "number") {
+      if (this.seenSequences.has(event.sequence_number)) return "";
+      this.seenSequences.add(event.sequence_number);
+    }
+    const key = this.key(event.item_id, event.output_index, event.summary_index);
     switch (event.type) {
       case "response.reasoning_summary_text.delta":
       case "response.reasoning_summary.delta":

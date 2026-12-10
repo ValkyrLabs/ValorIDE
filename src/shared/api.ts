@@ -138,6 +138,8 @@ export interface ModelInfo {
   };
   cacheWritesPrice?: number;
   cacheReadsPrice?: number;
+  cacheWritesPriceTiers?: PriceTier[];
+  cacheReadsPriceTiers?: PriceTier[];
   description?: string;
 }
 
@@ -1011,6 +1013,38 @@ export type OllamaModelPresetId = keyof typeof ollamaModelPresets;
 export type OpenAiNativeModelId = keyof typeof openAiNativeModels;
 export const openAiNativeDefaultModelId: OpenAiNativeModelId = "gpt-6.1-sol";
 export const openAiNativeModels = {
+  "gpt-6.2-sol": {
+    maxTokens: 128_000,
+    contextWindow: 1_050_000,
+    supportsImages: true,
+    supportsPromptCache: true,
+    inputPrice: 2,
+    outputPrice: 10,
+    cacheWritesPrice: 2.5,
+    cacheReadsPrice: 0.1,
+    inputPriceTiers: [{ tokenLimit: 272_000, price: 2 }, { tokenLimit: 1_050_000, price: 4 }],
+    outputPriceTiers: [{ tokenLimit: 272_000, price: 10 }, { tokenLimit: 1_050_000, price: 15 }],
+    cacheWritesPriceTiers: [{ tokenLimit: 272_000, price: 2.5 }, { tokenLimit: 1_050_000, price: 5 }],
+    cacheReadsPriceTiers: [{ tokenLimit: 272_000, price: 0.1 }, { tokenLimit: 1_050_000, price: 0.2 }],
+    description:
+      "GPT-6.2 Sol - OpenAI's model for everyday coding and agent work.",
+  },
+  "gpt-6.2-astra": {
+    maxTokens: 128_000,
+    contextWindow: 1_050_000,
+    supportsImages: true,
+    supportsPromptCache: true,
+    inputPrice: 8,
+    outputPrice: 40,
+    cacheWritesPrice: 10,
+    cacheReadsPrice: 0.4,
+    inputPriceTiers: [{ tokenLimit: 272_000, price: 8 }, { tokenLimit: 1_050_000, price: 16 }],
+    outputPriceTiers: [{ tokenLimit: 272_000, price: 40 }, { tokenLimit: 1_050_000, price: 60 }],
+    cacheWritesPriceTiers: [{ tokenLimit: 272_000, price: 10 }, { tokenLimit: 1_050_000, price: 20 }],
+    cacheReadsPriceTiers: [{ tokenLimit: 272_000, price: 0.4 }, { tokenLimit: 1_050_000, price: 0.8 }],
+    description:
+      "GPT-6.2 Astra - OpenAI's flagship model for complex reasoning and coding.",
+  },
   "gpt-6.1-sol": {
     maxTokens: 128_000,
     contextWindow: 1_050_000,
