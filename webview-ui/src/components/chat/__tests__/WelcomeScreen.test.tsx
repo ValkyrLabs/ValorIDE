@@ -24,7 +24,6 @@ vi.mock("@thorapi/components/chat/AutoApproveMenu", () => ({
 }));
 vi.unmock("@valkyr/component-library/CoolButton");
 vi.mock("@vscode/webview-ui-toolkit/react", () => ({
-  VSCodeLink: (props: ComponentProps<"a">) => <a {...props} />,
   VSCodeButton: (props: ComponentProps<"button">) => <button {...props} />,
 }));
 vi.mock("react-bootstrap", () => {
@@ -50,7 +49,7 @@ describe("Chat welcome", () => {
     postMessage.mockReset();
   });
 
-  it("restores the linked Valkyr Labs logo using the bundled artwork", () => {
+  it("shows the linked Valkyr Labs logo and welcome copy without a ThorAPI link", () => {
     renderWelcome();
     const logo = screen.getByRole("img", { name: "Valkyr Labs" });
     expect(screen.getByRole("link", { name: "Valkyr Labs" })).toContainElement(
@@ -60,12 +59,16 @@ describe("Chat welcome", () => {
       "src",
       expect.stringMatching(/^data:image\/png;base64,iVBORw0KGgo/),
     );
+    const welcome = screen.getByRole("region", {
+      name: "What are we building?",
+    });
+    expect(welcome).toHaveClass("valoride-chat-welcome--empty");
     expect(
-      screen.getByRole("region", { name: "What are we building?" }),
-    ).toHaveClass("valoride-chat-welcome--empty");
+      within(welcome).getByText(/Describe a change, ask about your code/),
+    ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "Explore ThorAPI" }),
-    ).toHaveAttribute("href", "https://valkyrlabs.com/thorapi");
+      within(welcome).queryByRole("link", { name: "Explore ThorAPI" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "Chat History" }),
     ).not.toBeInTheDocument();
@@ -91,6 +94,9 @@ describe("Chat welcome", () => {
       name: "What are we building?",
     });
     expect(welcome).not.toHaveClass("valoride-chat-welcome--empty");
+    expect(
+      within(welcome).queryByRole("link", { name: "Explore ThorAPI" }),
+    ).not.toBeInTheDocument();
     expect(
       historyRegion.compareDocumentPosition(welcome) &
         Node.DOCUMENT_POSITION_FOLLOWING,

@@ -1,4 +1,5 @@
 import type { ToolUseName } from "@core/assistant-message";
+import type { ValorIDEMessage } from "@shared/ExtensionMessage";
 
 const WORKSPACE_MUTATING_TOOLS = new Set<ToolUseName>([
   "execute_command",
@@ -20,6 +21,14 @@ export const requiresInitialCheckpointBarrier = (
   toolName: ToolUseName,
   force = false,
 ) => force || WORKSPACE_MUTATING_TOOLS.has(toolName);
+
+/** A resumed request with a saved, incomplete snapshot needs a new baseline. */
+export const needsFreshResumeCheckpoint = (
+  messages: readonly Pick<ValorIDEMessage, "say" | "lastCheckpointHash">[],
+): boolean =>
+  messages.some((message) => message.say === "api_req_started") &&
+  messages.some((message) => message.say === "checkpoint_created") &&
+  !messages.some((message) => message.lastCheckpointHash);
 
 /**
  * Starts the initial workspace snapshot without delaying the first model token,

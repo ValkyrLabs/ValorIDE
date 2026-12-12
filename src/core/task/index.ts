@@ -207,7 +207,10 @@ import type { TaskCompletionClassification } from "@shared/TaskLifecycle";
 import { GovernedLocalAuthority, type GovernedLocalAuthorityState } from "@services/swarm/GovernedLocalAuthority";
 import { backgroundUsageQueue } from "@services/usage-tracking/BackgroundUsageQueue";
 import { UsageTrackingService } from "@services/usage-tracking/UsageTrackingService";
-import { InitialCheckpointCoordinator } from "./InitialCheckpointCoordinator";
+import {
+  InitialCheckpointCoordinator,
+  needsFreshResumeCheckpoint,
+} from "./InitialCheckpointCoordinator";
 import { PartialMessageCoalescer } from "./PartialMessageCoalescer";
 import { drainRequestTail, StreamingNarrative } from "./StreamingNarrative";
 
@@ -1849,6 +1852,17 @@ export class Task {
     }
 
     await this.overwriteApiConversationHistory(modifiedApiConversationHistory);
+    if (
+      !this.abort &&
+      needsFreshResumeCheckpoint(this.valorideMessages) &&
+      vscode.workspace
+        .getConfiguration("valoride")
+        .get<boolean>("enableCheckpoints", true)
+    ) {
+      // A recovered snapshot reflects the workspace now, not the timestamp of
+      // the failed checkpoint. Keep that old row unmodified.
+      await this.scheduleInitialCheckpoint();
+    }
     await this.initiateTaskLoop(newUserContent);
   }
 
@@ -2673,6 +2687,16 @@ export class Task {
         await this.saveValorIDEMessagesAndUpdateHistory();
       }
     });
+  }
+
+  private async scheduleInitialCheckpoint(): Promise<void> {
+    await this.say("checkpoint_created");
+    this.startInitialCheckpointCapture(
+      findLast(
+        this.valorideMessages,
+        (message) => message.say === "checkpoint_created",
+      ),
+    );
   }
 
   async awaitInitialCheckpointForTool(
@@ -5599,16 +5623,10 @@ export class Task {
     const isFirstRequest =
       this.valorideMessages.filter((m) => m.say === "api_req_started")
         .length === 0;
-    let initialCheckpointMessage: ValorIDEMessage | undefined;
     if (isFirstRequest) {
-      await this.say("checkpoint_created");
-      initialCheckpointMessage = findLast(
-        this.valorideMessages,
-        (message) => message.say === "checkpoint_created",
-      );
       // Snapshot work starts immediately, but does not hold the first model
       // token hostage. Workspace-mutating tools await this same capture.
-      this.startInitialCheckpointCapture(initialCheckpointMessage);
+      await this.scheduleInitialCheckpoint();
     }
 
     // getting verbose details is an expensive operation, it uses globby to top-down build file structure of project which for large projects can take a few seconds

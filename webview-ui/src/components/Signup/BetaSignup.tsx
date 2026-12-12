@@ -349,7 +349,7 @@ const BetaSignup: React.FC = () => {
                       I have read and agree to the
                       <b>
                         <Nav.Link
-                          href="https://valkyrlabs.com/v1/docs/Legal/tos"
+                          href="https://valkyrlabs.com/v1/Legal/tos"
                           target="_blank"
                         >
                           &nbsp;Terms of Service (Click here to read TOS)

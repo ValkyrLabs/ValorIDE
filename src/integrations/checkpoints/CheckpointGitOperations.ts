@@ -1,10 +1,11 @@
 import fs from "fs/promises";
 import { globby } from "globby";
 import * as path from "path";
-import simpleGit, { SimpleGit } from "simple-git";
+import type { SimpleGit } from "simple-git";
 import { fileExistsAtPath } from "@utils/fs";
 import { getLfsPatterns, writeExcludesFile } from "./CheckpointExclusions";
 import { telemetryService } from "@services/telemetry/TelemetryService";
+import { createCheckpointGit } from "./CheckpointGitEnvironment";
 
 interface CheckpointAddResult {
   success: boolean;
@@ -63,7 +64,7 @@ export class GitOperations {
 
     // If repo exists, just verify worktree
     if (await fileExistsAtPath(gitPath)) {
-      const git = simpleGit(path.dirname(gitPath));
+      const git = createCheckpointGit(path.dirname(gitPath));
       const worktree = await git.getConfig("core.worktree");
       if (worktree.value !== cwd) {
         throw new Error(
@@ -84,7 +85,7 @@ export class GitOperations {
     const checkpointsDir = path.dirname(gitPath);
     console.warn(`Creating new shadow git in ${checkpointsDir}`);
 
-    const git = simpleGit(checkpointsDir);
+    const git = createCheckpointGit(checkpointsDir);
     await git.init();
 
     // Configure repo with git settings
@@ -135,7 +136,7 @@ export class GitOperations {
     gitPath: string,
   ): Promise<string | undefined> {
     try {
-      const git = simpleGit(path.dirname(gitPath));
+      const git = createCheckpointGit(path.dirname(gitPath));
       const worktree = await git.getConfig("core.worktree");
       return worktree.value || undefined;
     } catch (error) {

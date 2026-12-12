@@ -1,5 +1,4 @@
 import React from "react";
-import { VSCodeLink } from "@vscode/webview-ui-toolkit/react";
 import TelemetryBanner from "@thorapi/components/common/TelemetryBanner";
 import Announcement from "@thorapi/components/chat/Announcement";
 import HistoryPreview, {
@@ -57,9 +56,6 @@ const WelcomeScreen: React.FC<WelcomeScreenProps> = ({
             Describe a change, ask about your code, or bring a file into the
             conversation.
           </p>
-          <VSCodeLink href="https://valkyrlabs.com/thorapi">
-            Explore ThorAPI
-          </VSCodeLink>
         </section>
       </div>
 

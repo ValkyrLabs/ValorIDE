@@ -1,9 +1,9 @@
 import fs from "fs/promises";
 import * as path from "path";
-import simpleGit from "simple-git";
 import * as vscode from "vscode";
 import { telemetryService } from "@services/telemetry/TelemetryService";
 import { GitOperations } from "./CheckpointGitOperations";
+import { createCheckpointGit } from "./CheckpointGitEnvironment";
 import {
   getShadowGitPath,
   getWorkingDirectory,
@@ -128,7 +128,7 @@ class CheckpointTracker {
 
       // Check if git is installed by attempting to get version
       try {
-        await simpleGit().version();
+        await createCheckpointGit().version();
       } catch (error) {
         throw new Error("Git must be installed to use checkpoints."); // FIXME: must match what we check for in TaskHeader to show link
       }
@@ -200,7 +200,7 @@ class CheckpointTracker {
         this.taskId,
         this.cwdHash,
       );
-      const git = simpleGit(path.dirname(gitPath));
+      const git = createCheckpointGit(path.dirname(gitPath));
 
       console.info(`Using shadow git at: ${gitPath}`);
 
@@ -307,7 +307,7 @@ class CheckpointTracker {
       this.taskId,
       this.cwdHash,
     );
-    const git = simpleGit(path.dirname(gitPath));
+    const git = createCheckpointGit(path.dirname(gitPath));
     console.debug(`Using shadow git at: ${gitPath}`);
     await git.reset(["--hard", this.cleanCommitHash(commitHash)]); // Hard reset to target commit
     console.debug(`Successfully reset to checkpoint: ${commitHash}`);
@@ -356,7 +356,7 @@ class CheckpointTracker {
       this.taskId,
       this.cwdHash,
     );
-    const git = simpleGit(path.dirname(gitPath));
+    const git = createCheckpointGit(path.dirname(gitPath));
 
     console.info(
       `Getting diff between commits: ${lhsHash || "initial"} -> ${rhsHash || "working directory"}`,
@@ -432,7 +432,7 @@ class CheckpointTracker {
       this.taskId,
       this.cwdHash,
     );
-    const git = simpleGit(path.dirname(gitPath));
+    const git = createCheckpointGit(path.dirname(gitPath));
 
     console.info(
       `Building diff summary: ${lhsHash || "initial"} -> ${rhsHash || "working directory"}`,
@@ -582,7 +582,7 @@ class CheckpointTracker {
       this.taskId,
       this.cwdHash,
     );
-    const git = simpleGit(path.dirname(gitPath));
+    const git = createCheckpointGit(path.dirname(gitPath));
 
     console.info(
       `Getting diff count between commits: ${lhsHash || "initial"} -> ${rhsHash || "working directory"}`,

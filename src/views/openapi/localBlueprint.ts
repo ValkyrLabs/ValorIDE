@@ -59,7 +59,7 @@ export async function loadLocalBlueprint(applicationId: string, backend: string,
     }));
     matches = await matching(installed.flat());
   }
-  if (matches.length > 1) throw new Error("Multiple local Blueprints match this Application. Open Edit Blueprint on the intended project in the Projects view.");
+  if (matches.length > 1) throw new Error("Multiple local Blueprints match this Application. Open Edit Blueprint on the intended project in the Applications view.");
   const match = matches[0];
   if (!match) return undefined;
   const { root, binding } = match;

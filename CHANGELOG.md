@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Rename the VS Code Projects view to Applications and update its refresh command label.
+
+- Fix the Terms of Service link in the standard and beta signup forms.
+
+- Rename the VS Code activity bar container from “Valor IDE” to “Valkyr Labs”; the sidebar view remains “ValorIDE”.
+
 - Keep shared specialist history metadata independent of host-only validation so the webview builds with its existing ES5 target and aliases. Add a compiler-boundary regression test (`node --test scripts/specialist-webview-boundary.test.cjs`).
 
 - Import Jest test APIs explicitly in the verified procedure business-result tests to prevent Mocha global typings from hiding `it.each` during typechecking.

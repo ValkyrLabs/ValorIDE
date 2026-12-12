@@ -1,6 +1,7 @@
 import {
   InitialCheckpointCoordinator,
   mutatesWorkspaceDuringStreaming,
+  needsFreshResumeCheckpoint,
   requiresInitialCheckpointBarrier,
 } from "./InitialCheckpointCoordinator";
 
@@ -13,6 +14,18 @@ const deferred = () => {
 };
 
 describe("InitialCheckpointCoordinator", () => {
+  it("requires a fresh baseline on resume only when a prior checkpoint never acquired a hash", () => {
+    const pending = { say: "checkpoint_created" } as const;
+    const request = { say: "api_req_started" } as const;
+    expect(needsFreshResumeCheckpoint([pending, request])).toBe(true);
+    expect(needsFreshResumeCheckpoint([pending])).toBe(false);
+    expect(needsFreshResumeCheckpoint([request])).toBe(false);
+    expect(needsFreshResumeCheckpoint([
+      pending,
+      request,
+      { ...pending, lastCheckpointHash: "saved-checkpoint" },
+    ])).toBe(false);
+  });
   it("starts capture without blocking read-only tools", async () => {
     const capture = deferred();
     const coordinator = new InitialCheckpointCoordinator();

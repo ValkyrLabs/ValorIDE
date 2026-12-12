@@ -357,7 +357,7 @@ const Form: React.FC<SignupFormProps> = ({ onSignIn }) => {
                       <b>
                         <a
                           className="nav-link"
-                          href="https://valkyrlabs.com/v1/docs/Legal/tos"
+                          href="https://valkyrlabs.com/v1/Legal/tos"
                           target="_blank"
                           rel="noopener noreferrer"
                         >

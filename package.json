@@ -2,7 +2,7 @@
   "name": "valoride-dev",
   "displayName": "ValorIDE",
   "description": "Agentic coding right in your IDE, capable of creating/editing files, running commands, using the browser, and more with your permission every step of the way.",
-  "version": "3.21.9",
+  "version": "3.21.14",
   "icon": "assets/icons/icon.png",
   "pricing": "Free",
   "galleryBanner": {
@@ -59,7 +59,7 @@
       "activitybar": [
         {
           "id": "valoride-activitybar",
-          "title": "Valor IDE",
+          "title": "Valkyr Labs",
           "icon": "assets/icons/icon.svg"
         }
       ]
@@ -75,7 +75,7 @@
         {
           "type": "tree",
           "id": "valoride-dev.ProjectsView",
-          "name": "Projects",
+          "name": "Applications",
           "icon": "assets/icons/icon.svg"
         },
         {
@@ -227,7 +227,7 @@
       },
       {
         "command": "valoride.projects.refresh",
-        "title": "Refresh Projects",
+        "title": "Refresh Applications",
         "category": "ValorIDE",
         "icon": "$(refresh)"
       },

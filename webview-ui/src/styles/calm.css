@@ -353,12 +353,14 @@ html[data-bs-theme="dark"] { color-scheme: dark; }
   width: 100%;
 }
 .valoride-chat-welcome--empty { align-self: center; margin-block: auto; text-align: center; }
-.valoride-chat-welcome--empty p { margin-inline: auto; }
 .valoride-chat-welcome .valoride-wordmark { display: inline-block; width: min(100%, 180px); }
 .valoride-chat-welcome .valoride-wordmark img { display: block; width: 100%; height: auto; }
 body:is(.vscode-light,.vscode-high-contrast-light,[data-vscode-theme-kind$="-light"]) .valoride-chat-welcome .valoride-wordmark img { filter: brightness(0); }
 .valoride-chat-welcome h2 { margin: 14px 0 4px; font-size: clamp(18px, 1.5em, 24px); }
-.valoride-chat-welcome p,.valoride-empty-state p { margin: 0 0 10px; max-width: 44ch; color: var(--valoride-muted); }
+.valoride-chat-welcome p,.valoride-empty-state p { max-width: 44ch; color: var(--valoride-muted); }
+.valoride-chat-welcome p { margin: 0; }
+.valoride-chat-welcome--empty p { margin-inline: auto; text-wrap: balance; }
+.valoride-empty-state p { margin: 0 0 10px; }
 .valoride-history-preview { padding: 0 18px 18px; flex-shrink: 0; }
 .valoride-history-preview h2 { margin: 0; font-size: 1.15em; }
 .valoride-empty-state { padding: 18px; }
